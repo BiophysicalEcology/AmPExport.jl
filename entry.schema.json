@@ -63,9 +63,12 @@
 
     "quantity": {
       "enum": [
-        "time", "length", "wet weight", "dry weight", "temperature", "food",
-        "food density", "food amount", "ingestion rate", "pCO2",
-        "reproduction rate", "cumulative reproduction", "O2 consumption",
+        "time", "length", "wet weight", "dry weight", "ash-free dry weight", "temperature", "food",
+        "food density", "food amount", "ingestion rate", "cumulative ingestion", "clearance rate", "pCO2",
+        "growth rate", "reproduction rate", "cumulative reproduction", "lifetime reproduction", "clutch size",
+        "O2 consumption", "CO2 production", "ammonia excretion",
+        "energy content", "lipid content", "protein content",
+        "survival", "milk production", "silk weight",
         "gonado-somatic index"
       ]
     },
@@ -416,7 +419,11 @@
         },
         "per": {"description": "Time unit of a rate", "type": "string"},
         "accumulated": {"description": "Accumulated over this period", "$ref": "#/$defs/amount"},
-        "change": {"description": "The change in the quantity, not the quantity", "type": "boolean"},
+        "change": {"description": "The change in the quantity over the period `after`, not the quantity", "type": "boolean"},
+        "of": {
+          "description": "The quantity a growth rate is of, e.g. length; per unit of it when the units are relative, e.g. %/d",
+          "$ref": "#/$defs/quantity"
+        },
         "value": {"type": "number"},
         "values": {"type": "array", "items": {"type": "number"}},
         "weight": {"oneOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}]},
