@@ -104,18 +104,106 @@
           "enum": ["isomorph", "V0-morph", "V1-morph", "none"]
         },
         "accelerated": {"description": "Rates scaled by the acceleration factor from earlier V1-morph growth", "type": "boolean"},
-        "feeds": {"type": "boolean"},
+        "feeds": {
+          "description": "Whether the stage feeds, or that it starts feeding this long after the stage starts",
+          "oneOf": [
+            {"type": "boolean"},
+            {
+              "type": "object",
+              "required": ["after"],
+              "properties": {"after": {"$ref": "#/$defs/amount"}},
+              "additionalProperties": false
+            }
+          ]
+        },
         "allocation": {
-          "description": "Where the maturity flux goes: to maturation, or to a reproduction buffer",
-          "enum": ["maturing", "reproducing"]
+          "description": "Where mobilised reserve goes: a fraction kappa to soma and the rest to maturation or to a reproduction buffer, or all of it, less maintenance, to the buffer",
+          "enum": ["maturing", "reproducing", "all to reproduction"]
         },
         "buffer threshold": {
           "description": "When a reproducing stage ends: at a buffer density, or at a maximum fraction of the buffer",
           "enum": ["density", "maximum fraction"]
         },
+        "starvation": {"$ref": "#/$defs/starvation"},
+        "hazards": {
+          "description": "Death rates in this stage, added to ageing",
+          "type": "array",
+          "items": {"$ref": "#/$defs/hazard"}
+        },
+        "conditions": {
+          "description": "Conditions during this stage, replacing those of the data",
+          "$ref": "#/$defs/conditions"
+        },
+        "parameters": {
+          "description": "Parameters in this stage, as the parameter each replaces",
+          "$ref": "#/$defs/replacements"
+        },
+        "sexes": {
+          "description": "Parameters of a sex in this stage",
+          "$ref": "#/$defs/sexes"
+        },
         "until": {"$ref": "#/$defs/transition"}
       },
       "additionalProperties": false
+    },
+
+    "replacements": {
+      "description": "Parameter names by the parameter each replaces, e.g. {\"p_Am\": \"p_Am_m\"}",
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+
+    "starvation": {
+      "description": "When mobilised reserve cannot pay somatic maintenance: the reproduction buffer pays first, then structure is used, with an efficiency",
+      "type": "object",
+      "properties": {
+        "buffer pays": {"type": "boolean"},
+        "shrinking": {
+          "type": "object",
+          "required": ["efficiency"],
+          "properties": {"efficiency": {"$ref": "#/$defs/amount"}},
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "hazard": {
+      "description": "A death rate: constant, rising as scaled reserve density falls below a value, or rising with the loss of length below the maximum reached",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["constant"],
+          "properties": {"constant": {"$ref": "#/$defs/amount"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["starvation"],
+          "properties": {
+            "starvation": {
+              "type": "object",
+              "required": ["rate", "below"],
+              "properties": {"rate": {"$ref": "#/$defs/amount"}, "below": {"$ref": "#/$defs/amount"}},
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["shrinkage"],
+          "properties": {
+            "shrinkage": {
+              "type": "object",
+              "required": ["rate"],
+              "properties": {"rate": {"$ref": "#/$defs/amount"}},
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
 
     "temperatureResponse": {
@@ -148,7 +236,7 @@
           "type": "object",
           "required": ["parameters"],
           "properties": {
-            "parameters": {"type": "object", "additionalProperties": {"type": "string"}}
+            "parameters": {"$ref": "#/$defs/replacements"}
           },
           "additionalProperties": false
         }
