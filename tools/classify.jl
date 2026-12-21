@@ -6,13 +6,15 @@
 # 1. describe: parse name, units and labels into a structured descriptor
 # 2. kind: turn the descriptor plus predict context into a kind, or an unsupported reason
 #
-# Usage: julia classify.jl json_dir predict_structure.tsv out.tsv out_json_dir
+# Usage: julia classify.jl json_dir predict_structure.tsv model_components.tsv out.tsv out_json_dir
 
 using JSON3, TOML, OrderedCollections
 include(joinpath(@__DIR__, "format_json.jl"))
+include(joinpath(@__DIR__, "model_section.jl"))
 
-json_dir, structure_tsv, out, out_json_dir = ARGS
+json_dir, structure_tsv, components_tsv, out, out_json_dir = ARGS
 const entries_dir = joinpath(dirname(json_dir), "entries")
+const COMPONENTS = read_components(components_tsv)
 # Data sets with errors in the AmP entry, as (species, data) => reason
 const EXCLUDED = Dict((s, k) => r for (s, ds) in TOML.parsefile(joinpath(@__DIR__, "exclude.toml")) for (k, r) in ds)
 # Label typos per species, corrected before parsing
@@ -516,17 +518,64 @@ function annotate(v, k::Kind)
             out[f] = raw[f]
         end
     else
+        # One-row tables are exported as numbers
+        asvector(x) = x isa AbstractVector ? x : Any[x]
         out["columns"] = map(raw["columns"], k["variables"]) do col, var
-            merge(OrderedDict{String,Any}("label" => col["label"]), var, OrderedDict(f => col[f] for f in ("units", "values", "weight", "treatment") if haskey(col, f)))
+            c = merge(OrderedDict{String,Any}("label" => col["label"]), var,
+                OrderedDict(f => (f in ("values", "weight") ? asvector(col[f]) : col[f]) for f in ("units", "values", "weight", "treatment") if haskey(col, f)))
+            # An interval per observation, from the auxiliary times
+            if get(c, "after", nothing) == Kind("auxiliary" => "time")
+                t = raw["auxiliary"]["time"]
+                c["after"] = Kind("values" => asvector(t["value"]), "units" => t["units"])
+            end
+            c
         end
     end
-    for f in ("sex", "conditions")
-        haskey(k, f) && (out[f] = k[f])
+    # The sex of a data set with columns is the sex of each observed column
+    if haskey(k, "sex")
+        haskey(out, "columns") ? foreach(c -> get!(c, "sex", k["sex"]), out["columns"][2:end]) : (out["sex"] = k["sex"])
     end
-    for f in ("auxiliary", "bibkey", "comment")
+    conditions = haskey(k, "conditions") ? copy(k["conditions"]) : Kind()
+    temperature!(conditions, out, raw)
+    isempty(conditions) || (out["conditions"] = conditions)
+    for f in ("bibkey", "comment")
         haskey(raw, f) && (out[f] = raw[f])
     end
     return out
+end
+
+# Temperature from the auxiliary data of AmP: one value, a table of times and temperatures,
+# a temperature per observed column, or a temperature per data point at the data times.
+# A series named in forcing.toml is the auxiliary table.
+function temperature!(conditions, out, raw)
+    aux = get(raw, "auxiliary", nothing)
+    t = isnothing(aux) ? nothing : get(aux, "temp", nothing)
+    tc = get(conditions, "temperature", nothing)
+    !isnothing(tc) && !haskey(tc, "series") && return conditions
+    isnothing(t) && (delete!(conditions, "temperature"); return conditions)
+    val = t["value"]
+    units = t["units"]
+    tunits = units isa AbstractVector ? last(units) : units
+    cols = get(out, "columns", nothing)
+    since = isnothing(cols) ? nothing : get(cols[1], "since", nothing)
+    timecol(values, u) = (c = Kind("quantity" => "time"); isnothing(since) || (c["since"] = since); c["units"] = u; c["values"] = values; c)
+    series(times, u, temps) = Kind("series" => Kind("columns" => [timecol(times, u),
+        Kind("quantity" => "temperature", "units" => tunits, "values" => temps)]))
+    if val isa Number
+        conditions["temperature"] = Kind("value" => val, "units" => tunits)
+    elseif all(x -> x isa AbstractVector && length(x) == 2, val)
+        conditions["temperature"] = series(first.(val), units isa AbstractVector ? first(units) : cols[1]["units"], last.(val))
+    elseif !isnothing(cols) && length(val) == length(cols) - 1
+        delete!(conditions, "temperature")
+        for (c, x) in zip(cols[2:end], val)
+            c["conditions"] = Kind("temperature" => Kind("value" => x, "units" => tunits))
+        end
+    elseif !isnothing(cols) && get(cols[1], "quantity", "") == "time" && length(val) == length(cols[1]["values"])
+        conditions["temperature"] = series(cols[1]["values"], cols[1]["units"], val)
+    else
+        error("temperature of $(length(val)) values for $(isnothing(cols) ? 1 : length(cols)) columns")
+    end
+    return conditions
 end
 
 mkpath(out_json_dir)
@@ -547,9 +596,11 @@ for f in sort(readdir(json_dir; join=true))
         k isa Kind && (data[name] = annotate(v, k))
     end
     isempty(data) && continue
-    entry = OrderedDict{String,Any}("species" => s, "model" => model)
     # t_0 as a delay before development starts, not temperature corrected
-    t0_meaning(j) == "delay" && haskey(j.parameters, :t_0) && (entry["development delay"] = Kind("parameter" => "t_0"))
+    delay = t0_meaning(j) == "delay" && haskey(j.parameters, :t_0)
+    section = model_section(model, get(COMPONENTS, s, Tuple{String,String}[]), delay)
+    isnothing(section) && continue
+    entry = OrderedDict{String,Any}("species" => s, "model" => section)
     entry["parameters"] = OrderedDict(k => fix_parameter_units(s, k, p) for (k, p) in ordered(j.parameters))
     # Pseudodata without excluded ones, listed as psd.<name>
     haskey(j, :pseudodata) && (entry["pseudodata"] = filter(((k, _),) -> !haskey(EXCLUDED, (s, "psd." * k)), ordered(j.pseudodata)))

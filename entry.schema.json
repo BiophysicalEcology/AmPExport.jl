@@ -102,7 +102,7 @@
       "type": "object",
       "required": ["stage"],
       "properties": {
-        "stage": {"enum": ["embryo", "foetus", "baby", "juvenile", "adult", "larva", "metamorphosis", "instar", "pupa", "imago"]},
+        "stage": {"enum": ["embryo", "free embryo", "foetus", "baby", "juvenile", "adult", "larva", "metamorphosis", "instar", "pupa", "imago"]},
         "number": {"description": "The number of an instar", "type": "integer", "minimum": 1},
         "growth": {
           "description": "How surface area scales with volume, or no growth, or length following a fitted curve instead of the reserve dynamics: von Bertalanffy toward an ultimate length, or exponential",
@@ -410,7 +410,18 @@
           "description": "When a state is observed: a transition, or a value of another quantity",
           "oneOf": [{"$ref": "#/$defs/transition"}, {"$ref": "#/$defs/point"}]
         },
-        "after": {"description": "Observed this long after the start", "$ref": "#/$defs/amount"},
+        "after": {
+          "description": "Observed this long after the start: one time, or a time per observation",
+          "oneOf": [
+            {"$ref": "#/$defs/amount"},
+            {
+              "type": "object",
+              "required": ["values"],
+              "properties": {"values": {"type": "array", "items": {"type": "number"}}, "units": {"type": "string"}},
+              "additionalProperties": false
+            }
+          ]
+        },
         "stage": {"type": "string", "pattern": "^instar [1-9][0-9]*$"},
         "sex": {"enum": ["female", "male"]},
         "measure": {
@@ -425,11 +436,11 @@
           "$ref": "#/$defs/quantity"
         },
         "value": {"type": "number"},
-        "values": {"type": "array", "items": {"type": "number"}},
+        "values": {"description": "null where a column has no observation", "type": "array", "items": {"type": ["number", "null"]}},
         "weight": {"oneOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}]},
         "treatment": {"description": "What differs for this column", "type": "string"},
         "conditions": {"$ref": "#/$defs/conditions"},
-        "bibkey": {"type": "string"},
+        "bibkey": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
         "comment": {"type": "string"}
       },
       "additionalProperties": false
@@ -464,7 +475,7 @@
             "label": {"type": "string"},
             "columns": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/datacolumn"}},
             "conditions": {"$ref": "#/$defs/conditions"},
-            "bibkey": {"type": "string"},
+            "bibkey": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
             "comment": {"type": "string"}
           },
           "additionalProperties": false

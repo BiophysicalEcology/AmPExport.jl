@@ -11,6 +11,7 @@
 #   food series   a DEBtool_M function given food levels at times
 #   threshold  a maturity threshold predict uses
 #   male       a male parameter predict uses
+#   moult      the number k of a moult length ratio s_k predict uses
 #   ode start  where the initial state and times of an ODE solve come from
 #   forcing    an input of a local function interpolated from a table, or periodic
 #   branch     a definition in a local function under a condition on time or state
@@ -284,6 +285,8 @@ function components(s, t)
     for v in sort!(collect(intersect(pars, used)))
         startswith(string(v), "E_H") && push!(out, ("threshold", string(v)))
         male(v, pars) && push!(out, ("male", string(v)))
+        # Length ratios at moults, s_1, s_2, ...
+        occursin(r"^s_\d+$", string(v)) && push!(out, ("moult", string(v)[3:end]))
     end
     return unique!(out)
 end
