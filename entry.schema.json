@@ -72,8 +72,12 @@
 
     "model": {
       "type": "object",
-      "required": ["life cycle"],
+      "required": ["type", "life cycle"],
       "properties": {
+        "type": {
+          "description": "The typified DEB model",
+          "enum": ["std", "stf", "stx", "ssj", "sbp", "abj", "asj", "abp", "hep", "hax", "hex"]
+        },
         "life cycle": {
           "description": "The stages in order, each until the transition that ends it",
           "type": "array",
