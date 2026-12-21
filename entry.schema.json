@@ -82,10 +82,10 @@
           "enum": ["std", "stf", "stx", "ssj", "sbp", "abj", "asj", "abp", "hep", "hax", "hex"]
         },
         "life cycle": {
-          "description": "The stages in order, each until the transition that ends it",
+          "description": "Transitions and stages alternating in order, from fertilization to death",
           "type": "array",
-          "minItems": 1,
-          "items": {"$ref": "#/$defs/stage"}
+          "minItems": 3,
+          "items": {"oneOf": [{"$ref": "#/$defs/lifeCycleTransition"}, {"$ref": "#/$defs/stage"}]}
         },
         "temperature response": {"$ref": "#/$defs/temperatureResponse"},
         "sexes": {"$ref": "#/$defs/sexes"},
@@ -181,9 +181,15 @@
           "additionalProperties": {"$ref": "#/$defs/change"}
         },
         "reproduction": {"$ref": "#/$defs/reproduction"},
-        "stress maintenance": {"$ref": "#/$defs/stressMaintenance"},
-        "until": {"$ref": "#/$defs/transition"}
+        "stress maintenance": {"$ref": "#/$defs/stressMaintenance"}
       },
+      "additionalProperties": false
+    },
+
+    "lifeCycleTransition": {
+      "type": "object",
+      "required": ["transition"],
+      "properties": {"transition": {"$ref": "#/$defs/transition"}},
       "additionalProperties": false
     },
 

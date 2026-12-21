@@ -18,7 +18,8 @@ adult(; kw...) = stage("adult"; growth="isomorph", feeds=true, allocation="repro
 instar(n; kw...) = stage("instar"; number=n, feeds=true, kw...)
 reproducing(s, threshold) = withkey(s, "buffer threshold", threshold)
 
-# The stages of each typified model, each with the transition that ends it
+# The stages of each typified model, each with the transition that ends it, nothing for death.
+# Written as transitions and stages alternating.
 function life_cycle(model)
     acc = (; accelerated=true)
     model == "std" && return [embryo() => "birth", juvenile() => "puberty", adult() => nothing]
@@ -94,7 +95,13 @@ function model_life_cycle(model, comps)
     for k in moults
         lc = add_transition(lc, "moult $k")
     end
-    return [isnothing(t) ? s : merge(s, Section("until" => t)) for (s, t) in lc]
+    # Transitions and stages alternating, from fertilization to death
+    transition(t) = Section("transition" => t)
+    out = Any[transition("fertilization")]
+    for (s, t) in lc
+        push!(out, s, transition(something(t, "death")))
+    end
+    return out
 end
 
 # Temperature response from the parameters of the entry's temperature corrections.
