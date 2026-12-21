@@ -50,7 +50,6 @@
         {"enum": [
           "fertilization", "birth", "hatch", "weaning", "puberty", "settlement",
           "start of metamorphosis", "metamorphosis",
-          "start of acceleration", "end of acceleration",
           "pupation", "emergence", "maturity", "ultimate", "death"
         ]},
         {"type": "string", "pattern": "^moult [1-9][0-9]*$"}
