@@ -1,0 +1,10 @@
+# Data sets with errors in the AmP entry: [species] data = "reason"
+
+[Aequiyoldia_eightsii]
+LL = "data are length changes but predict returns final length"
+
+[Acanthobrama_thisbeae]
+tW_fm = "units and label give total length in cm, but the data and prediction are wet weights in g"
+
+[Caretta_caretta]
+"psd.p_Am" = "units J/cm^3.d, but {p_Am} is in J/d.cm^2"

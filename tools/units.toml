@@ -1,0 +1,79 @@
+# Unit typos in AmP entries: [species.dataset] typo = "correction"
+# Each original unit of the data set is replaced, e.g. {'d', 'cm'} for a length
+# and a weight becomes {'cm', 'g'} with d = "cm" and cm = "g".
+# Parameters are listed as "par.<name>".
+
+[Chamaeleo_calyptratus."par.t_0"] # time till start development
+"-" = "d"
+
+[Chionoecetes_opilio."par.t_0"] # time at start development
+"-" = "d"
+
+[Acanthaster_planci.LW] # diameter, wet weight
+d = "cm"
+
+[Acanthaster_planci.LN] # diameter, fecundity
+d = "cm"
+cm = "#"
+
+[Alburnoides_eichwaldii_Kaboudval.LW] # total length, wet weight
+d = "cm"
+
+[Alburnoides_eichwaldii_ShirAbad.LW] # total length, wet weight
+d = "cm"
+
+[Alburnoides_eichwaldii_Tajan.LW] # total length, wet weight
+d = "cm"
+
+[Alburnoides_eichwaldii_ZarrinGol.LW] # total length, wet weight
+d = "cm"
+
+[Arapaima_gigas.LW] # total length, wet weight
+d = "cm"
+
+[Ariopsis_felis.LWw] # total length, wet weight
+d = "cm"
+
+[Ascaphus_truei.LL_f] # SVL, SVL next year
+d = "cm"
+
+[Ascaphus_truei.LL_m] # SVL, SVL next year
+d = "cm"
+
+[Bagre_marinus.LWw] # total length, wet weight
+d = "cm"
+
+[Balistes_vetula.LW] # fork length, wet weight
+d = "cm"
+cm = "g"
+
+[Blicca_bjoerkna.LW] # total length, wet weight
+d = "cm"
+
+[Chelidonichthys_capensis.LW_f] # total length, weight
+d = "cm"
+cm = "g"
+
+[Chelidonichthys_capensis.LW_m] # total length, weight
+d = "cm"
+cm = "g"
+
+[Chondrostoma_nasus.LW] # total length, wet weight
+d = "cm"
+cm = "g"
+
+[Creteuchiloglanis_macropterus.LW] # total length, weight
+d = "cm"
+cm = "g"
+
+[Drepane_punctata.LN] # total length, fecundity
+d = "cm"
+cm = "#"
+
+[Enchelyopus_cimbrius.LW_f] # total length, weight
+d = "cm"
+cm = "g"
+
+[Enchelyopus_cimbrius.LW_m] # total length, weight
+d = "cm"
+cm = "g"

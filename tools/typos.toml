@@ -1,0 +1,127 @@
+# Label typos in AmP entries: [species] typo = "correction"
+
+[Acantharchus_pomotis]
+piberty = "puberty"
+
+[Acanthophis_antarcticus]
+bith = "birth"
+
+[Acontias_meleagris]
+bith = "birth"
+
+[Ailuropoda_melanoleuca]
+brith = "birth"
+
+[Alcedo_meninting]
+intital = "initial"
+
+[Amaurornis_phoenicurus]
+intital = "initial"
+
+[Ambloplites_constellatus]
+piberty = "puberty"
+
+[Ambloplites_rupestris]
+piberty = "puberty"
+
+[Ammospiza_caudacuta]
+intitial = "initial"
+
+[Ammospiza_leconteii]
+intitial = "initial"
+
+[Ammospiza_maritima]
+intitial = "initial"
+
+[Anas_diazi]
+intitial = "initial"
+
+[Anas_rubripes]
+intitial = "initial"
+
+[Anaxyrus_americanus]
+intital = "initial"
+
+[Andigena_hypoglauca]
+intital = "initial"
+
+[Anthus_hellmayri]
+initital = "initial"
+
+[Anthus_rubescens]
+initital = "initial"
+
+[Anthus_spragueii]
+initital = "initial"
+
+[Antrostomus_vociferus]
+intitial = "initial"
+
+[Aramides_cajaneus]
+intital = "initial"
+
+[Arborimus_longicaudus]
+waening = "weaning"
+
+[Ardeola_bacchus]
+intital = "initial"
+
+[Arenicola_defodiens]
+hach = "hatch"
+
+[Arion_subfuscus]
+spam = "span"
+
+[Artemisiospiza_nevadensis]
+intitial = "initial"
+
+[Aulacorhynchus_sulcatus]
+intital = "initial"
+
+[Austrelaps_superbus]
+bith = "birth"
+
+[Bonasa_umbellus]
+intitial = "initial"
+
+[Botaurus_cinnamomeus]
+intital = "initial"
+
+[Botaurus_lentiginosus]
+intital = "initial"
+
+[Botaurus_sinensis]
+intital = "initial"
+
+[Branta_sandvicensis]
+intitial = "initial"
+
+[Bucephala_albeola]
+intitial = "initial"
+
+[Burhinus_grallarius]
+intitial = "initial"
+
+[Buteogallus_anthracinus]
+initital = "initial"
+
+[Buteo_lagopus]
+initital = "initial"
+
+[Buteo_platypterus]
+initital = "initial"
+
+[Buteo_swainsoni]
+initital = "initial"
+
+[Cacomantis_sonneratii]
+intital = "initial"
+
+[Antrozous_pallidus]
+siince = "since"
+
+[Boehmantis_microtympanum]
+"time birth" = "time since birth"
+
+[Boophis_occidentalis]
+"time birth" = "time since birth"

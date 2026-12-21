@@ -1,0 +1,107 @@
+# Conditions that vary over the time of observations but are hard-coded in AmP predict files,
+# per species and data set.
+#
+# Seasonal temperature: mean + amplitude * sin(2π * (t - phase) / period)
+# - t: time since the origin of the data's time variable, d
+# - mean: °C, amplitude: K, phase and period: d
+# - phase: a number, or the name of a parameter estimated for the data
+# - period: 365 d unless given
+
+[Abbottina_rivularis.tL.temperature.seasonal]
+mean = 15
+amplitude = 8
+phase = "t_0"
+
+[Ammodytes_americanus.tL.temperature.seasonal]
+mean = 11
+amplitude = 10
+phase = "t_0"
+
+[Ammodytes_dubius.tL.temperature.seasonal]
+mean = 11
+amplitude = 10
+phase = "t_0"
+
+[Ammodytes_personatus.tL.temperature.seasonal]
+mean = 9
+amplitude = 5
+phase = "t_0"
+
+[Boreomysis_microps.tL.temperature.seasonal]
+mean = 7
+amplitude = 6
+phase = "t_0"
+
+[Clupea_bentincki.tL.temperature.seasonal]
+mean = 12
+amplitude = 8
+phase = -150
+
+[Clupea_pallasii.tL.temperature.seasonal]
+mean = 8
+amplitude = 8
+phase = -150
+
+[Crotalus_lepidus.tLB_f.temperature.seasonal]
+mean = 15
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tLB_m.temperature.seasonal]
+mean = 15
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tWB_f.temperature.seasonal]
+mean = 15
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tWB_m.temperature.seasonal]
+mean = 15
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tLG_f.temperature.seasonal]
+mean = 10
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tLG_m.temperature.seasonal]
+mean = 10
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tWG_f.temperature.seasonal]
+mean = 10
+amplitude = 25
+phase = -100
+
+[Crotalus_lepidus.tWG_m.temperature.seasonal]
+mean = 10
+amplitude = 25
+phase = -100
+
+# Temperature series: the auxiliary temperature data of the data set is a time series,
+# linearly interpolated and held constant outside its times
+
+[Agama_impalearis.tL_f.temperature]
+series = "temp"
+
+[Agama_impalearis.tL_m.temperature]
+series = "temp"
+
+[Agama_impalearis.tW_f.temperature]
+series = "temp"
+
+[Agama_impalearis.tW_m.temperature]
+series = "temp"
+
+[Bandicota_indica.tW_f.temperature]
+series = "temp"
+
+[Bandicota_indica.tW_m.temperature]
+series = "temp"
+
+[Bufo_bufo.tL.temperature]
+series = "temp"
