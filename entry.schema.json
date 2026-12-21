@@ -64,6 +64,7 @@
     "quantity": {
       "enum": [
         "time", "length", "wet weight", "dry weight", "temperature", "food",
+        "food density", "food amount", "ingestion rate", "pCO2",
         "reproduction rate", "cumulative reproduction", "O2 consumption",
         "gonado-somatic index"
       ]
@@ -88,7 +89,8 @@
         "development delay": {
           "description": "Time from fertilization to the start of development",
           "$ref": "#/$defs/amount"
-        }
+        },
+        "maternal supply": {"$ref": "#/$defs/maternalSupply"}
       },
       "additionalProperties": false
     },
@@ -100,8 +102,36 @@
         "stage": {"enum": ["embryo", "foetus", "baby", "juvenile", "adult", "larva", "metamorphosis", "instar", "pupa", "imago"]},
         "number": {"description": "The number of an instar", "type": "integer", "minimum": 1},
         "growth": {
-          "description": "How surface area scales with volume, or no growth",
-          "enum": ["isomorph", "V0-morph", "V1-morph", "none"]
+          "description": "How surface area scales with volume, or no growth, or length following a fitted curve instead of the reserve dynamics: von Bertalanffy toward an ultimate length, or exponential",
+          "oneOf": [
+            {"enum": ["isomorph", "V0-morph", "V1-morph", "none"]},
+            {
+              "type": "object",
+              "required": ["von Bertalanffy"],
+              "properties": {
+                "von Bertalanffy": {
+                  "type": "object",
+                  "required": ["rate", "ultimate length"],
+                  "properties": {"rate": {"$ref": "#/$defs/amount"}, "ultimate length": {"$ref": "#/$defs/amount"}},
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["exponential"],
+              "properties": {
+                "exponential": {
+                  "type": "object",
+                  "required": ["rate"],
+                  "properties": {"rate": {"$ref": "#/$defs/amount"}},
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         },
         "accelerated": {"description": "Rates scaled by the acceleration factor from earlier V1-morph growth", "type": "boolean"},
         "feeds": {
@@ -142,7 +172,101 @@
           "description": "Parameters of a sex in this stage",
           "$ref": "#/$defs/sexes"
         },
+        "changes": {
+          "description": "Parameters that change with maturity through the stage, by name",
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/change"}
+        },
+        "reproduction": {"$ref": "#/$defs/reproduction"},
+        "stress maintenance": {"$ref": "#/$defs/stressMaintenance"},
         "until": {"$ref": "#/$defs/transition"}
+      },
+      "additionalProperties": false
+    },
+
+    "change": {
+      "description": "A parameter going from one value at the start of the stage toward another, with x the relative maturity: linear, x = (E_H - E_H0)/(E_H1 - E_H0) from the stage start E_H0 to its end E_H1; or saturating, x = (E_H - E_H0)/(E_H + E_H0) for a stage without an end threshold",
+      "type": "object",
+      "required": ["from", "to", "shape"],
+      "properties": {
+        "from": {"$ref": "#/$defs/amount"},
+        "to": {"$ref": "#/$defs/amount"},
+        "shape": {"enum": ["linear", "saturating"]}
+      },
+      "additionalProperties": false
+    },
+
+    "reproduction": {
+      "description": "When the reproduction buffer fills, and how it is released as offspring",
+      "type": "object",
+      "properties": {
+        "fills after": {"description": "The buffer fills only this long after the start of the data", "$ref": "#/$defs/amount"},
+        "release": {
+          "type": "object",
+          "properties": {
+            "after": {"description": "Release starts this long after the stage starts", "$ref": "#/$defs/amount"},
+            "rate": {
+              "description": "Fraction of the buffer released per time: constant, or rising as maximum * (1 - exp(-approach * t)) from when it reaches the minimum",
+              "oneOf": [
+                {"$ref": "#/$defs/amount"},
+                {
+                  "type": "object",
+                  "required": ["maximum", "approach"],
+                  "properties": {
+                    "maximum": {"$ref": "#/$defs/amount"},
+                    "approach": {"$ref": "#/$defs/amount"},
+                    "minimum": {"$ref": "#/$defs/amount"}
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "offspring": {"description": "Released at the energy cost of an egg", "const": "eggs"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "stressMaintenance": {
+      "description": "Surface-area-specific maintenance rate * (condition - lower), clipped between 0 and upper - lower",
+      "type": "object",
+      "required": ["condition", "rate", "lower", "upper"],
+      "properties": {
+        "condition": {"enum": ["pCO2"]},
+        "rate": {"$ref": "#/$defs/amount"},
+        "lower": {"$ref": "#/$defs/amount"},
+        "upper": {"$ref": "#/$defs/amount"}
+      },
+      "additionalProperties": false
+    },
+
+    "maternalSupply": {
+      "description": "A mother supplying her litter from her reproduction buffer: through a placenta from mating until birth, then by milk until weaning. Her assimilation can rise with the litter's surface area while it is supplied",
+      "type": "object",
+      "required": ["litter size", "efficiency", "placenta", "milk"],
+      "properties": {
+        "litter size": {"$ref": "#/$defs/amount"},
+        "mating": {"description": "Time of mating after the start of development", "$ref": "#/$defs/amount"},
+        "efficiency": {"description": "Fraction of the maximum supply the mother gives", "$ref": "#/$defs/amount"},
+        "placenta": {
+          "type": "object",
+          "required": ["maximum assimilation", "efficiency"],
+          "properties": {
+            "maximum assimilation": {"description": "Surface-area-specific maximum supply to the foetus", "$ref": "#/$defs/amount"},
+            "efficiency": {"$ref": "#/$defs/amount"},
+            "energy conductance": {"description": "Of the foetus", "$ref": "#/$defs/amount"}
+          },
+          "additionalProperties": false
+        },
+        "milk": {
+          "type": "object",
+          "required": ["efficiency"],
+          "properties": {"efficiency": {"$ref": "#/$defs/amount"}},
+          "additionalProperties": false
+        },
+        "intake rises": {"type": "boolean"}
       },
       "additionalProperties": false
     },
@@ -356,7 +480,7 @@
           "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}]
         },
         "temperature": {
-          "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}, {"$ref": "#/$defs/seasonal"}]
+          "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}, {"$ref": "#/$defs/seasonal"}, {"$ref": "#/$defs/fourier"}]
         },
         "shape coefficient": {
           "description": "Length of the measure per length of structure, or of a shape such as a sphere",
@@ -376,6 +500,27 @@
           ]
         },
         "time offset": {"description": "Added to predicted times", "$ref": "#/$defs/amount"},
+        "food density": {
+          "description": "Food density X, giving the scaled functional response X/(K + X) with the half saturation K",
+          "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}]
+        },
+        "half saturation": {"$ref": "#/$defs/amount"},
+        "ingestion rate": {
+          "description": "Observed food intake, replacing the scaled functional response",
+          "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}]
+        },
+        "pCO2": {"oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}]},
+        "meals": {
+          "description": "Food given at times, in the amounts of the second column. Each meal goes to a gut, which is digested into reserve at the maximum assimilation rate until empty",
+          "$ref": "#/$defs/series"
+        },
+        "vessel": {
+          "description": "Food density depleted by filtering in a vessel renewed at an interval: when the vessel's clearance time, volume/(searching rate * surface area), is under the interval, the food density is scaled by it",
+          "type": "object",
+          "required": ["volume", "renewal"],
+          "properties": {"volume": {"$ref": "#/$defs/amount"}, "renewal": {"$ref": "#/$defs/amount"}},
+          "additionalProperties": false
+        },
         "initial": {
           "description": "The state at the start of the data, by quantity",
           "type": "object",
@@ -420,6 +565,28 @@
         "parameters": {"type": "array", "items": {"type": "string"}}
       },
       "oneOf": [{"required": ["values"]}, {"required": ["parameters"]}],
+      "additionalProperties": false
+    },
+
+    "fourier": {
+      "description": "mean + sum over k of (cosines[k] cos(2 pi k t / period) + sines[k] sin(2 pi k t / period)), with t the time since `since`",
+      "type": "object",
+      "required": ["fourier"],
+      "properties": {
+        "fourier": {
+          "type": "object",
+          "required": ["mean", "period", "cosines", "sines", "units"],
+          "properties": {
+            "mean": {"type": "number"},
+            "period": {"$ref": "#/$defs/amount"},
+            "cosines": {"type": "array", "items": {"type": "number"}},
+            "sines": {"type": "array", "items": {"type": "number"}},
+            "units": {"type": "string"},
+            "since": {"$ref": "#/$defs/since"}
+          },
+          "additionalProperties": false
+        }
+      },
       "additionalProperties": false
     },
 
