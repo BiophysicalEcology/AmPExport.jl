@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "entry.schema.json",
+  "title": "Add-my-pet entry",
+  "description": "One species: its model, parameters and data, declared without code. Values are numbers with units or names of parameters. Times are since a transition of the life cycle, or since the start of the data.",
+  "type": "object",
+  "required": ["species", "model", "parameters", "data"],
+  "properties": {
+    "species": {"type": "string"},
+    "model": {"$ref": "#/$defs/model"},
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/parameter"}
+    },
+    "pseudodata": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/pseudodatum"}
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/dataset"}
+    },
+    "metaData": {"type": "object"}
+  },
+  "additionalProperties": false,
+
+  "$defs": {
+
+    "amount": {
+      "description": "A number with units, or the name of a parameter",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["value"],
+          "properties": {"value": {"type": "number"}, "units": {"type": "string"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["parameter"],
+          "properties": {"parameter": {"type": "string"}},
+          "additionalProperties": false
+        }
+      ]
+    },
+
+    "transition": {
+      "description": "A transition of the life cycle",
+      "oneOf": [
+        {"enum": [
+          "fertilization", "birth", "hatch", "weaning", "puberty", "settlement",
+          "start of metamorphosis", "metamorphosis",
+          "start of acceleration", "end of acceleration",
+          "pupation", "emergence", "maturity", "ultimate", "death"
+        ]},
+        {"type": "string", "pattern": "^moult [1-9][0-9]*$"}
+      ]
+    },
+
+    "since": {
+      "description": "The origin of a time: a transition, or the first point of the data",
+      "oneOf": [{"$ref": "#/$defs/transition"}, {"const": "start"}]
+    },
+
+    "quantity": {
+      "enum": [
+        "time", "length", "wet weight", "dry weight", "temperature", "food",
+        "reproduction rate", "cumulative reproduction", "O2 consumption",
+        "gonado-somatic index"
+      ]
+    },
+
+    "model": {
+      "type": "object",
+      "required": ["life cycle"],
+      "properties": {
+        "life cycle": {
+          "description": "The stages in order, each until the transition that ends it",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/stage"}
+        },
+        "temperature response": {"$ref": "#/$defs/temperatureResponse"},
+        "sexes": {"$ref": "#/$defs/sexes"},
+        "development delay": {
+          "description": "Time from fertilization to the start of development",
+          "$ref": "#/$defs/amount"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "stage": {
+      "type": "object",
+      "required": ["stage"],
+      "properties": {
+        "stage": {"enum": ["embryo", "foetus", "baby", "juvenile", "adult", "larva", "metamorphosis", "instar", "pupa", "imago"]},
+        "number": {"description": "The number of an instar", "type": "integer", "minimum": 1},
+        "growth": {
+          "description": "How surface area scales with volume, or no growth",
+          "enum": ["isomorph", "V0-morph", "V1-morph", "none"]
+        },
+        "accelerated": {"description": "Rates scaled by the acceleration factor from earlier V1-morph growth", "type": "boolean"},
+        "feeds": {"type": "boolean"},
+        "allocation": {
+          "description": "Where the maturity flux goes: to maturation, or to a reproduction buffer",
+          "enum": ["maturing", "reproducing"]
+        },
+        "buffer threshold": {
+          "description": "When a reproducing stage ends: at a buffer density, or at a maximum fraction of the buffer",
+          "enum": ["density", "maximum fraction"]
+        },
+        "until": {"$ref": "#/$defs/transition"}
+      },
+      "additionalProperties": false
+    },
+
+    "temperatureResponse": {
+      "description": "Arrhenius response, with optional reduced rates below and above a range",
+      "type": "object",
+      "required": ["reference", "arrhenius"],
+      "properties": {
+        "reference": {"$ref": "#/$defs/amount"},
+        "arrhenius": {"$ref": "#/$defs/amount"},
+        "low": {"$ref": "#/$defs/temperatureBound"},
+        "high": {"$ref": "#/$defs/temperatureBound"}
+      },
+      "additionalProperties": false
+    },
+    "temperatureBound": {
+      "type": "object",
+      "required": ["temperature", "arrhenius"],
+      "properties": {
+        "temperature": {"$ref": "#/$defs/amount"},
+        "arrhenius": {"$ref": "#/$defs/amount"}
+      },
+      "additionalProperties": false
+    },
+
+    "sexes": {
+      "description": "Sexes with their own parameters, as the female parameter each replaces",
+      "type": "object",
+      "properties": {
+        "male": {
+          "type": "object",
+          "required": ["parameters"],
+          "properties": {
+            "parameters": {"type": "object", "additionalProperties": {"type": "string"}}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "parameter": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": {"oneOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}]},
+        "units": {"type": "string"},
+        "label": {"type": "string"},
+        "free": {"oneOf": [{"type": "integer"}, {"type": "array", "items": {"type": "integer"}}]}
+      },
+      "additionalProperties": false
+    },
+    "pseudodatum": {
+      "type": "object",
+      "required": ["value", "weight"],
+      "properties": {
+        "value": {"type": "number"},
+        "units": {"type": "string"},
+        "label": {"type": "string"},
+        "weight": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
+
+    "observed": {
+      "description": "What a value or a column is: a quantity, and when, of whom and how it is measured",
+      "type": "object",
+      "properties": {
+        "label": {"type": "string"},
+        "quantity": {"$ref": "#/$defs/quantity"},
+        "units": {"type": "string"},
+        "since": {"$ref": "#/$defs/since"},
+        "until": {
+          "description": "The end of a time: a transition, or a time",
+          "oneOf": [{"$ref": "#/$defs/transition"}, {"$ref": "#/$defs/point"}]
+        },
+        "at": {
+          "description": "When a state is observed: a transition, or a value of another quantity",
+          "oneOf": [{"$ref": "#/$defs/transition"}, {"$ref": "#/$defs/point"}]
+        },
+        "after": {"description": "Observed this long after the start", "$ref": "#/$defs/amount"},
+        "stage": {"type": "string", "pattern": "^instar [1-9][0-9]*$"},
+        "sex": {"enum": ["female", "male"]},
+        "measure": {
+          "description": "The length measured",
+          "enum": ["total", "SVL", "standard", "fork", "shell", "carapace", "mantle", "disc", "head", "plastron", "bell"]
+        },
+        "per": {"description": "Time unit of a rate", "type": "string"},
+        "accumulated": {"description": "Accumulated over this period", "$ref": "#/$defs/amount"},
+        "change": {"description": "The change in the quantity, not the quantity", "type": "boolean"},
+        "value": {"type": "number"},
+        "values": {"type": "array", "items": {"type": "number"}},
+        "weight": {"oneOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}]},
+        "treatment": {"description": "What differs for this column", "type": "string"},
+        "conditions": {"$ref": "#/$defs/conditions"},
+        "bibkey": {"type": "string"},
+        "comment": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "point": {
+      "description": "A value of a quantity, e.g. at a length of 3.7 mm or 365 d since birth",
+      "type": "object",
+      "required": ["quantity", "value"],
+      "properties": {
+        "quantity": {"$ref": "#/$defs/quantity"},
+        "value": {"type": "number"},
+        "units": {"type": "string"},
+        "since": {"$ref": "#/$defs/since"},
+        "measure": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+
+    "dataset": {
+      "description": "One value, or columns of values against the first column",
+      "oneOf": [
+        {
+          "allOf": [
+            {"$ref": "#/$defs/observed"},
+            {"required": ["quantity", "value", "weight"], "properties": {"weight": {"type": "number"}}}
+          ]
+        },
+        {
+          "type": "object",
+          "required": ["columns"],
+          "properties": {
+            "label": {"type": "string"},
+            "columns": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/datacolumn"}},
+            "conditions": {"$ref": "#/$defs/conditions"},
+            "bibkey": {"type": "string"},
+            "comment": {"type": "string"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "datacolumn": {
+      "allOf": [
+        {"$ref": "#/$defs/observed"},
+        {"required": ["quantity", "values"], "properties": {"weight": {"type": "array"}}}
+      ]
+    },
+
+    "conditions": {
+      "description": "What the organism experiences, and its state at the start of the data",
+      "type": "object",
+      "properties": {
+        "food": {
+          "description": "Scaled functional response",
+          "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}]
+        },
+        "temperature": {
+          "oneOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/series"}, {"$ref": "#/$defs/seasonal"}]
+        },
+        "shape coefficient": {
+          "description": "Length of the measure per length of structure, or of a shape such as a sphere",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["value"],
+              "properties": {"value": {"type": "number"}, "of": {"type": "string"}},
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["parameter"],
+              "properties": {"parameter": {"type": "string"}, "of": {"type": "string"}},
+              "additionalProperties": false
+            }
+          ]
+        },
+        "time offset": {"description": "Added to predicted times", "$ref": "#/$defs/amount"},
+        "initial": {
+          "description": "The state at the start of the data, by quantity",
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/quantity"},
+          "additionalProperties": {"$ref": "#/$defs/amount"}
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "series": {
+      "description": "A condition at values of the first column, between them linear or constant until the next, optionally repeating",
+      "type": "object",
+      "required": ["series"],
+      "properties": {
+        "series": {
+          "type": "object",
+          "required": ["columns"],
+          "properties": {
+            "interpolation": {"enum": ["linear", "constant"], "default": "linear"},
+            "period": {"$ref": "#/$defs/amount"},
+            "columns": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {"$ref": "#/$defs/seriescolumn"}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "seriescolumn": {
+      "type": "object",
+      "required": ["quantity"],
+      "properties": {
+        "quantity": {"$ref": "#/$defs/quantity"},
+        "units": {"type": "string"},
+        "since": {"$ref": "#/$defs/since"},
+        "values": {"type": "array", "items": {"type": "number"}},
+        "parameters": {"type": "array", "items": {"type": "string"}}
+      },
+      "oneOf": [{"required": ["values"]}, {"required": ["parameters"]}],
+      "additionalProperties": false
+    },
+
+    "seasonal": {
+      "description": "mean + amplitude * sin(2 pi (t - phase) / period), with t the time since `since`",
+      "type": "object",
+      "required": ["seasonal"],
+      "properties": {
+        "seasonal": {
+          "type": "object",
+          "required": ["mean", "amplitude", "phase", "period"],
+          "properties": {
+            "mean": {"$ref": "#/$defs/amount"},
+            "amplitude": {"$ref": "#/$defs/amount"},
+            "phase": {"$ref": "#/$defs/amount"},
+            "period": {"$ref": "#/$defs/amount"},
+            "since": {"$ref": "#/$defs/since"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
