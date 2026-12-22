@@ -6,13 +6,13 @@
 # 1. describe: parse name, units and labels into a structured descriptor
 # 2. kind: turn the descriptor plus predict context into a kind, or an unsupported reason
 #
-# Usage: julia classify.jl json_dir predict_structure.tsv model_components.tsv out.tsv out_json_dir
+# Usage: julia classify.jl json_dir data_meaning.tsv model_components.tsv out.tsv out_json_dir
 
 using JSON3, TOML, OrderedCollections
 include(joinpath(@__DIR__, "format_json.jl"))
 include(joinpath(@__DIR__, "model_section.jl"))
 
-json_dir, structure_tsv, components_tsv, out, out_json_dir = ARGS
+json_dir, meaning_tsv, components_tsv, out, out_json_dir = ARGS
 const entries_dir = joinpath(dirname(json_dir), "entries")
 const COMPONENTS = read_components(components_tsv)
 # Data sets with errors in the AmP entry, as (species, data) => reason
@@ -72,15 +72,12 @@ function yearly_reproduction_rate(s, name)
     d = predicted_definition(s, name)
     return !isnothing(d) && occursin(r"365", d) && occursin(r"reprod_rate", d)
 end
-# The prediction is a fixed parameter, never assigned in predict, e.g. prdData.tR = t_R
-function echoes_fixed_parameter(s, name, j)
-    src = predict_source(s)
-    m = match(Regex("prdData\\.$name\\s*=\\s*([A-Za-z_]\\w*)\\s*;"), src)
+# The prediction is a fixed parameter, e.g. prdData.tR = t_R
+function echoes_fixed_parameter(st, j)
+    m = match(r"^parameter (\w+)$", st.y)
     isnothing(m) && return false
-    v = m.captures[1]
-    p = get(j.parameters, Symbol(v), nothing)
-    (!isnothing(p) && p.free == 0) || return false
-    return !occursin(Regex("^\\s*$v\\s*=", "m"), src)
+    p = get(j.parameters, Symbol(m[1]), nothing)
+    return !isnothing(p) && p.free == 0
 end
 
 # ---------------------------------------------------------------------------
@@ -212,10 +209,36 @@ end
 # ---------------------------------------------------------------------------
 # Context from the static predict trace and the entry's parameters and auxiliary data
 
+# What each prediction is from its code (AmP_AST/data_meaning.jl), with the names it uses
+# that predict does not define, and the library and local functions it calls
+nonempty(s) = filter(!isempty, split(s, ','))
 structure = Dict{Tuple{String,String},NamedTuple}()
-for l in Iterators.drop(eachline(structure_tsv), 1)
-    s, f, fns, inputs, locals = split(l, '\t')
-    structure[(s, f)] = (; fns=split(fns, ','), inputs=split(inputs, ','), locals=filter(!isempty, split(locals, ',')))
+for l in Iterators.drop(eachline(meaning_tsv), 1)
+    s, f, x, y, names, fns, locals = split(l, '\t')
+    structure[(s, f)] = (; x, y, fns=nonempty(fns), inputs=nonempty(names), locals=nonempty(locals))
+end
+
+# A meaning, e.g. "time since=birth until=puberty male", as its quantity, events and flags
+function parse_meaning(s)
+    (isempty(s) || startswith(s, "unknown") || startswith(s, "param")) && return nothing
+    q = String[]
+    out = Dict{String,String}()
+    flags = Set{String}()
+    for w in split(s)
+        if occursin('=', w)
+            k, v = split(w, '='; limit=2)
+            out[k] = v
+        elseif w in ("male", "along", "scaled", "physical", "structural")
+            push!(flags, w)
+        else
+            push!(q, w)
+        end
+    end
+    # Events with spaces are joined by underscores, e.g. start_of_metamorphosis
+    ev(k) = haskey(out, k) ? replace(out[k], '_' => ' ') : nothing
+    return (; q=join(q, ' '), since=ev("since"), until=ev("until"),
+        at=ev("at"), measure=get(out, "measure", nothing), male="male" in flags,
+        along="along" in flags, scaled="scaled" in flags)
 end
 
 # t_0 has no fixed meaning: a development delay, or a time offset of data
@@ -241,13 +264,15 @@ function context(s, name, v, j)
     m = match(r"\bWw\s*=\s*([\d.]+)\s*g\b", comment)
     isnothing(weight) && !isnothing(m) && (weight = parse(Float64, m[1]))
     interval = auxiliary(v, :time)
-    hatch = haskey(j.parameters, :E_Hh)
-    instars = haskey(j.parameters, :s_1)
+    # Hatching and moults that predict uses
+    comps = get(COMPONENTS, s, Tuple{String,String}[])
+    hatch = ("threshold", "E_Hh") in comps
+    instars = ("moult", "1") in comps
     isnothing(st) && return (; species, hatch, weight, interval, echo=false, traced=false, food=nothing, t0=nothing,
-        shape=nothing, local_ode=false, fns=String[], time_par=nothing, instars, moults=0)
-    pars = [replace(x, "par." => "") for x in st.inputs if startswith(x, "par.")]
+        shape=nothing, local_ode=false, fns=String[], time_par=nothing, instars, moults=0, x=nothing, y=nothing)
+    pars = st.inputs
     # A prediction that only echoes one fixed parameter carries no information
-    echo = echoes_fixed_parameter(s, name, j)
+    echo = echoes_fixed_parameter(st, j)
     food = findfirst(p -> occursin(r"^f_", p), pars)
     # Any shape coefficient other than the default del_M, e.g. del_Mt, del_Y or del_SCL
     shape = findfirst(p -> occursin(r"^del_", p) && p != "del_M", pars)
@@ -255,7 +280,8 @@ function context(s, name, v, j)
     moults = maximum((parse(Int, m[1]) for m in (match(r"^s_(\d+)$", p) for p in pars) if !isnothing(m)); init=0)
     return (; species, hatch, weight, interval, echo, traced=true, food=isnothing(food) ? nothing : pars[food],
         t0="t_0" in pars ? t0_meaning(j) : nothing, shape=isnothing(shape) ? nothing : pars[shape],
-        local_ode=!isempty(st.locals), fns=st.fns, time_par=isnothing(time_par) ? nothing : pars[time_par], instars, moults)
+        local_ode=!isempty(st.locals), fns=st.fns, time_par=isnothing(time_par) ? nothing : pars[time_par], instars, moults,
+        x=parse_meaning(st.x), y=parse_meaning(st.y))
 end
 
 # ---------------------------------------------------------------------------
@@ -371,19 +397,25 @@ function kind(d, c, model)
     # A local ODE that only implements a listed forcing is the standard model
     f = forcing(c.species, d.name)
     isnothing(f) && c.local_ode && return Unsupported("last", "local ODE")
-    any(q -> startswith(q, "Other") || endswith(q, "?"), d.quantities) && return Unsupported("last", "custom data ($(join(d.quantities, '-')))")
     c.t0 == "delay at T_ref" && return Unsupported("next", "temperature corrected development delay")
     conditions = isnothing(f) ? Kind() : forcing_condition(f)
     # Times since an unmodelled event, at a time-since-birth parameter, e.g. t_0 or t_tW,
     # unless t_0 is the phase of a forcing
     c.t0 == "time offset" && !(!isnothing(f) && "t_0" in forcing_parameters(f)) &&
         (conditions["time offset"] = Kind("parameter" => "t_0"))
-    if d.shape != "zero" && startswith(d.quantities[1], "TimeSince:") && isnothing(column_variable(d.quantities[1], d, model)) && !isnothing(c.time_par)
-        conditions["time offset"] = Kind("parameter" => c.time_par)
-        d = merge(d, (; quantities=["Time"; d.quantities[2:end]]))
+    # What the code predicts, or else what the labels say
+    k = meaning_kind(d, c)
+    if isnothing(k)
+        any(q -> startswith(q, "Other") || endswith(q, "?"), d.quantities) && return Unsupported("last", "custom data ($(join(d.quantities, '-')))")
+        if d.shape != "zero" && startswith(d.quantities[1], "TimeSince:") && isnothing(column_variable(d.quantities[1], d, model)) && !isnothing(c.time_par)
+            conditions["time offset"] = Kind("parameter" => c.time_par)
+            d = merge(d, (; quantities=["Time"; d.quantities[2:end]]))
+        end
+        k = _kind(d, c, model)
+        k isa Unsupported && return k
     end
-    k = _kind(d, c, model)
-    k isa Unsupported && return k
+    # Data the labels don't give a sex, predicted with male parameters
+    isnothing(d.sex) && !isnothing(c.y) && c.y.male && (d = merge(d, (; sex="male")))
     # Data set specific food level and shape coefficient parameters
     isnothing(c.food) || (conditions["food"] = Kind("parameter" => c.food))
     isnothing(c.shape) || (conditions["shape coefficient"] = Kind("parameter" => c.shape))
@@ -393,6 +425,37 @@ function kind(d, c, model)
 end
 
 variables(vs...) = (u = findfirst(v -> v isa Unsupported, vs); isnothing(u) ? Kind("variables" => collect(vs)) : vs[u])
+
+# A variable from the meaning of code, with the length measure from the labels.
+# Scaled times and lengths and unknown events have no observable meaning.
+const MEANING_QUANTITIES = Set(["time", "length", "wet weight", "dry weight", "reproduction rate", "cumulative reproduction"])
+function meaning_variable(m, d; since=m.since)
+    (m.q in MEANING_QUANTITIES && !m.scaled) || return nothing
+    any(==("unknown"), (since, m.until, m.at)) && return nothing
+    m.q == "time" && isnothing(since) && return nothing
+    measure = m.q == "length" && !(d.measure in (nothing, "length")) ? d.measure : nothing
+    return variable(m.q; since, until=m.until, at=m.at, measure)
+end
+
+# The kind of a data set from what its prediction is: zero-variate data at or between events,
+# or a variable along the independent variable
+function meaning_kind(d, c)
+    y = c.y
+    (isnothing(y) || !isnothing(d.point)) && return nothing
+    if !y.along
+        d.shape == "zero" || return nothing
+        v = meaning_variable(y, d)
+        return isnothing(v) ? nothing : Kind("variables" => [v])
+    end
+    (d.shape == "uni" && !isnothing(c.x)) || return nothing
+    vx = meaning_variable(c.x, d)
+    # The start of the independent time, not of the dependent variable, except for cumulative reproduction
+    vy = meaning_variable(y, d; since=y.q == "cumulative reproduction" ? y.since : nothing)
+    (isnothing(vx) || isnothing(vy)) && return nothing
+    # Counts per year, e.g. 365 * reprod_rate
+    vy["quantity"] == "reproduction rate" && yearly_reproduction_rate(c.species, d.name) && (vy["per"] = "yr")
+    return Kind("variables" => [vx, vy])
+end
 
 function _kind(d, c, model)
     ev = d.event
