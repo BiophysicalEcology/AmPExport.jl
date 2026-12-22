@@ -62,9 +62,10 @@ mutable struct Interp
     x::M                     # the independent variable, as far as known
 end
 
-# Events of maturity thresholds, e.g. v_Hb, E_Hpm
+# Events of maturity thresholds, e.g. v_Hb, E_Hpm. E_Hs names a different event per model,
+# so it stays the threshold for classify to resolve with the model's life cycle.
 const EVENTS = Dict("b" => :birth, "h" => :hatch, "x" => :weaning, "j" => :metamorphosis, "p" => :puberty,
-    "s" => Symbol("start of metamorphosis"), "e" => :emergence)
+    "s" => :E_Hs, "e" => :emergence)
 function threshold(v::Symbol)
     m = match(r"^[vVUuEM]_H([a-z])(m?)$", string(v))
     isnothing(m) && return (:unknown, false)

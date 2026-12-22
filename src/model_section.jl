@@ -26,13 +26,13 @@ function life_cycle(model)
     model == "stf" && return [stage("foetus"; feeds=true) => "birth", juvenile() => "puberty", adult() => nothing]
     model == "stx" && return [stage("foetus"; feeds=true) => "birth", stage("baby"; growth="isomorph", feeds=true, allocation="maturing") => "weaning",
         juvenile() => "puberty", adult() => nothing]
-    model == "ssj" && return [embryo() => "birth", stage("larva"; growth="isomorph", feeds=true, allocation="maturing") => "start of metamorphosis",
-        stage("metamorphosis"; growth="isomorph", feeds=false, allocation="maturing") => "metamorphosis", juvenile() => "puberty", adult() => nothing]
+    model == "ssj" && return [embryo() => "birth", stage("larva"; growth="isomorph", feeds=true, allocation="maturing") => "start of shrinking",
+        stage("larva"; growth="isomorph", feeds=false, allocation="maturing") => "metamorphosis", juvenile() => "puberty", adult() => nothing]
     model == "sbp" && return [embryo() => "birth", juvenile() => "puberty", adult(; growth="none") => nothing]
     model == "abj" && return [embryo() => "birth", juvenile(; growth="V1-morph") => "metamorphosis",
         juvenile(; acc...) => "puberty", adult(; acc...) => nothing]
     model == "abp" && return [embryo() => "birth", juvenile(; growth="V1-morph") => "puberty", adult(; growth="none", acc...) => nothing]
-    model == "asj" && return [embryo() => "birth", juvenile() => "start of metamorphosis", juvenile(; growth="V1-morph") => "metamorphosis",
+    model == "asj" && return [embryo() => "birth", juvenile() => "start of acceleration", juvenile(; growth="V1-morph") => "metamorphosis",
         juvenile(; acc...) => "puberty", adult(; acc...) => nothing]
     model == "hep" && return [embryo() => "birth", instar(1; growth="V1-morph", allocation="maturing") => "puberty",
         reproducing(instar(2; growth="isomorph", accelerated=true, allocation="reproducing"), "density") => "emergence",
@@ -48,9 +48,19 @@ function life_cycle(model)
     return nothing
 end
 
-# Maturity thresholds of transitions
-const THRESHOLDS = Dict("birth" => "E_Hb", "hatch" => "E_Hh", "start of metamorphosis" => "E_Hs", "weaning" => "E_Hx",
-    "metamorphosis" => "E_Hj", "puberty" => "E_Hp", "emergence" => "E_He")
+# Maturity thresholds of transitions. E_Hs starts acceleration in asj and shrinking in ssj.
+const THRESHOLDS = Dict("birth" => "E_Hb", "hatch" => "E_Hh", "start of acceleration" => "E_Hs", "start of shrinking" => "E_Hs",
+    "weaning" => "E_Hx", "metamorphosis" => "E_Hj", "puberty" => "E_Hp", "emergence" => "E_He")
+# Durations of the stage a transition ends: in ssj, metamorphosis follows t_sj without food
+const DURATIONS = Dict("metamorphosis" => "t_sj")
+
+# The transition of a model's life cycle at a maturity threshold: E_Hs starts acceleration in asj and shrinking in ssj
+function threshold_transition(model, threshold)
+    for (_, t) in something(life_cycle(model), [])
+        !isnothing(t) && get(THRESHOLDS, t, nothing) == threshold && return t
+    end
+    return nothing
+end
 
 # A transition splits the first stage it falls in, as DEBtool_J's split_stage
 function split_stage(transition, s)
@@ -87,7 +97,7 @@ const OPTIONAL_TRANSITIONS = ("hatch", "weaning", "metamorphosis")
 function model_life_cycle(model, comps)
     lc = life_cycle(model)
     isnothing(lc) && return nothing
-    used = Set(v for (k, v) in comps if k == "threshold")
+    used = Set(v for (k, v) in comps if k == "threshold" || k == "duration")
     for t in OPTIONAL_TRANSITIONS
         THRESHOLDS[t] in used && (lc = add_transition(lc, t))
     end
@@ -101,6 +111,8 @@ function model_life_cycle(model, comps)
         tr = Section("transition" => t)
         th = get(THRESHOLDS, t, nothing)
         !isnothing(th) && th in used && (tr["threshold"] = Section("parameter" => th))
+        du = get(DURATIONS, t, nothing)
+        !isnothing(du) && du in used && (tr["after"] = Section("parameter" => du))
         return tr
     end
     out = Any[transition("fertilization")]

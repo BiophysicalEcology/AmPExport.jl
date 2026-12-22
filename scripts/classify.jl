@@ -8,7 +8,7 @@
 #
 # Usage: julia classify.jl json_dir data_meaning.tsv model_components.tsv out.tsv out_json_dir
 
-using AmPExport: model_section, read_components, write_json
+using AmPExport: model_section, threshold_transition, read_components, write_json
 using JSON3, TOML, OrderedCollections
 
 json_dir, meaning_tsv, components_tsv, out, out_json_dir = ARGS
@@ -86,9 +86,10 @@ const EVENTS = [
 const EVENT_NAMES = Dict("Fertilization" => "fertilization", "Hatch" => "hatch", "Birth" => "birth",
     "Weaning" => "weaning", "Puberty" => "puberty", "Ultimate" => "ultimate", "Metamorphosis" => "metamorphosis",
     "Settlement" => "settlement", "Pupation" => "pupation", "Emergence" => "emergence",
-    "Onset{Metamorphosis}" => "start of metamorphosis")
+    "Onset{Metamorphosis}" => "E_Hs")
 const SUPPORTED_EVENTS = Set(keys(EVENT_NAMES))
-eventname(e) = EVENT_NAMES[e]
+# A maturity threshold is the transition of the model's life cycle at it
+eventname(e, model) = (n = EVENT_NAMES[e]; startswith(n, "E_H") ? something(threshold_transition(model, n), "unknown") : n)
 moultname(k) = k == 0 ? "birth" : "moult $k"
 
 # Length measures that need their own shape coefficient
@@ -202,7 +203,7 @@ for l in Iterators.drop(eachline(meaning_tsv), 1)
 end
 
 # A meaning, e.g. "time since=birth until=puberty male", as its quantity, events and flags
-function parse_meaning(s)
+function parse_meaning(s, model)
     (isempty(s) || startswith(s, "unknown") || startswith(s, "parameter ")) && return nothing
     q = String[]
     out = Dict{String,String}()
@@ -217,8 +218,13 @@ function parse_meaning(s)
             push!(q, w)
         end
     end
-    # Events with spaces are joined by underscores, e.g. start_of_metamorphosis
-    ev(k) = haskey(out, k) ? replace(out[k], '_' => ' ') : nothing
+    # Events with spaces are joined by underscores, e.g. start_of_acceleration; a maturity
+    # threshold is the transition of the model's life cycle at it
+    function ev(k)
+        haskey(out, k) || return nothing
+        startswith(out[k], "E_H") && return something(threshold_transition(model, out[k]), "unknown")
+        return replace(out[k], '_' => ' ')
+    end
     return (; q=join(q, ' '), since=ev("since"), until=ev("until"),
         at=ev("at"), measure=get(out, "measure", nothing), male="male" in flags,
         along="along" in flags, scaled="scaled" in flags, structural="structural" in flags,
@@ -256,6 +262,7 @@ function context(s, name, v, j)
     isnothing(st) && return (; species, hatch, weight, interval, echo=false, traced=false, food=nothing, t0=nothing,
         shape=nothing, local_ode=false, fns=String[], time_par=nothing, instars, moults=0, x=nothing, y=nothing)
     pars = st.inputs
+    model = string(j.model)
     # A prediction that only echoes one fixed parameter carries no information
     echo = echoes_fixed_parameter(st, j)
     food = findfirst(p -> occursin(r"^f_", p), pars)
@@ -266,7 +273,7 @@ function context(s, name, v, j)
     return (; species, hatch, weight, interval, echo, traced=true, food=isnothing(food) ? nothing : pars[food],
         t0="t_0" in pars ? t0_meaning(j) : nothing, shape=isnothing(shape) ? nothing : pars[shape],
         local_ode=!isempty(st.locals), fns=st.fns, time_par=isnothing(time_par) ? nothing : pars[time_par], instars, moults,
-        x=parse_meaning(st.x), y=parse_meaning(st.y))
+        x=parse_meaning(st.x, model), y=parse_meaning(st.y, model))
 end
 
 # ---------------------------------------------------------------------------
@@ -297,7 +304,7 @@ function column_variable(q, d, model)
     q == "Age" && return variable("time"; since="fertilization")
     if startswith(q, "TimeSince:")
         ev = q[11:end]
-        ev in ("Settlement", "Hatch", "Puberty", "Weaning", "Pupation", "Emergence", "Metamorphosis") && return variable("time"; since=eventname(ev))
+        ev in ("Settlement", "Hatch", "Puberty", "Weaning", "Pupation", "Emergence", "Metamorphosis") && return variable("time"; since=eventname(ev, model))
     end
     return nothing
 end
@@ -322,7 +329,7 @@ function temperature_period(label, model)
     l = lowercase(length(parts) > 1 ? parts[2] : only(parts))
     phase = phase_period(l, model)
     isnothing(phase) || return variable("time"; since=phase[1], until=phase[2])
-    event(s) = (e = firstmatch(EVENTS, s); e in PERIOD_EVENTS ? eventname(e) : nothing)
+    event(s) = (e = firstmatch(EVENTS, s); e in PERIOD_EVENTS ? eventname(e, model) : nothing)
     m = match(r"since (\w+)", l)
     start = !isnothing(m) ? event(m.captures[1]) : occursin(r"\bage\b|life ?span", l) ? "fertilization" : nothing
     stop = occursin(r"life ?span|death", l) ? "death" : event(replace(l, r"since \w+" => ""))
@@ -483,12 +490,12 @@ function _kind(d, c, model)
         ev == "Fertilization" && q == "Length" && return Unsupported("next", "egg diameter")
         ev == "Instar" && return variables(instar_variable(q, d, c))
         ev in SUPPORTED_EVENTS || return Unsupported("next", "event $ev")
-        e = eventname(ev)
+        e = eventname(ev, model)
         q == "Age" && return variables(variable("time"; since="fertilization", until=e))
         if startswith(q, "TimeSince:")
             since = q[11:end]
             since in SUPPORTED_EVENTS || return Unsupported("next", "time since $since")
-            return variables(variable("time"; since=eventname(since), until=e))
+            return variables(variable("time"; since=eventname(since, model), until=e))
         end
         q == "Length" && return variables(variable("length"; at=e, measure=(d.measure in (nothing, "length") ? nothing : d.measure)))
         q == "WetWeight" && return variables(variable("wet weight"; at=e))

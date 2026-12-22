@@ -49,7 +49,7 @@
       "oneOf": [
         {"enum": [
           "fertilization", "birth", "hatch", "weaning", "puberty", "settlement",
-          "start of metamorphosis", "metamorphosis",
+          "start of acceleration", "start of shrinking", "metamorphosis",
           "pupation", "emergence", "maturity", "ultimate", "death"
         ]},
         {"type": "string", "pattern": "^moult [1-9][0-9]*$"}
@@ -105,7 +105,7 @@
       "type": "object",
       "required": ["stage"],
       "properties": {
-        "stage": {"enum": ["embryo", "free embryo", "foetus", "baby", "juvenile", "adult", "larva", "metamorphosis", "instar", "pupa", "imago"]},
+        "stage": {"enum": ["embryo", "free embryo", "foetus", "baby", "juvenile", "adult", "larva", "instar", "pupa", "imago"]},
         "number": {"description": "The number of an instar", "type": "integer", "minimum": 1},
         "growth": {
           "description": "How surface area scales with volume, or no growth, or length following a fitted curve instead of the reserve dynamics: von Bertalanffy toward an ultimate length, or exponential",
@@ -200,6 +200,10 @@
         "transition": {"$ref": "#/$defs/transition"},
         "threshold": {
           "description": "Maturity at which the transition happens",
+          "$ref": "#/$defs/amount"
+        },
+        "after": {
+          "description": "Time spent in the stage the transition ends",
           "$ref": "#/$defs/amount"
         }
       },

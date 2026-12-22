@@ -282,10 +282,14 @@ end
 male(v::Symbol, pars) = (s = string(v);
     (endswith(s, "_m") && Symbol(s[1:end-2]) in pars) || (endswith(s, "m") && startswith(s, "E_H") && Symbol(s[1:end-1]) in pars))
 
+# The scaled forms of a maturity E_Hx that parscomp_st sets in a loop: M_Hx, U_Hx, V_Hx, v_Hx, u_Hx
+scaled_maturities(e::Symbol) = (s = string(e); startswith(s, "E_H") ? [Symbol(c, s[2:end]) for c in "MUVvu"] : Symbol[])
+
 function components(s, t)
     out = Tuple{String,String}[]
     pars, datasets = entry_names(s)
     males = Set(v for v in pars if male(v, pars))
+    union!(males, Iterators.flatmap(scaled_maturities, collect(males)))
     used = Set{Symbol}()
     locals = Set(sym(t, f) for f in t.functions)
     # The programs and arguments of the ODE solves of each local function
@@ -360,6 +364,8 @@ function components(s, t)
     end
     for v in sort!(collect(intersect(pars, used)))
         startswith(string(v), "E_H") && push!(out, ("threshold", string(v)))
+        # Stage durations: t_sj, the non-feeding larva of ssj
+        v == :t_sj && push!(out, ("duration", string(v)))
         male(v, pars) && push!(out, ("male", string(v)))
         # Length ratios at moults, s_1, s_2, ...
         occursin(r"^s_\d+$", string(v)) && push!(out, ("moult", string(v)[3:end]))

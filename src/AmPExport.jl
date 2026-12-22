@@ -15,6 +15,6 @@ include("format_json.jl")
 
 export Tree, Program, load_predict, load_tree, load_trees, outputs, slice, calls, call_args, definition,
     Context, Normal, output_value, phash, scale, offset, local_hashes, compound_parameters,
-    model_section, read_components, write_json
+    model_section, threshold_transition, read_components, write_json
 
 end
