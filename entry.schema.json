@@ -87,7 +87,10 @@
           "minItems": 3,
           "items": {"oneOf": [{"$ref": "#/$defs/lifeCycleTransition"}, {"$ref": "#/$defs/stage"}]}
         },
-        "temperature response": {"$ref": "#/$defs/temperatureResponse"},
+        "temperature response": {
+          "description": "How rates depend on temperature, or none: rates are not corrected for temperature",
+          "oneOf": [{"$ref": "#/$defs/temperatureResponse"}, {"const": "none"}]
+        },
         "sexes": {"$ref": "#/$defs/sexes"},
         "development delay": {
           "description": "Time from fertilization to the start of development",
@@ -181,7 +184,11 @@
           "additionalProperties": {"$ref": "#/$defs/change"}
         },
         "reproduction": {"$ref": "#/$defs/reproduction"},
-        "stress maintenance": {"$ref": "#/$defs/stressMaintenance"}
+        "stress maintenance": {"$ref": "#/$defs/stressMaintenance"},
+        "temperature response": {
+          "description": "The temperature response in this stage, replacing the model's",
+          "$ref": "#/$defs/temperatureResponse"
+        }
       },
       "additionalProperties": false
     },
@@ -369,7 +376,11 @@
           "type": "object",
           "required": ["parameters"],
           "properties": {
-            "parameters": {"$ref": "#/$defs/replacements"}
+            "parameters": {"$ref": "#/$defs/replacements"},
+            "diverges at": {
+              "description": "The transition from which the sex has its own state: fertilization for its own embryo and birth, birth when it starts from the female state at birth",
+              "$ref": "#/$defs/transition"
+            }
           },
           "additionalProperties": false
         }

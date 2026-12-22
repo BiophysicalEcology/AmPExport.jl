@@ -18,7 +18,7 @@
 
 include(joinpath(@__DIR__, "AmP_AST.jl"))
 using .AmP_AST
-using .AmP_AST: Identifier, Index, Paren, FcnHandle, Field, MatrixLit, Postfix, Assign, NumberConst, Row, kind, sym, child, children, nkids, uses!, function_body, function_params
+using .AmP_AST: Identifier, Index, Paren, FcnHandle, Field, MatrixLit, Postfix, Assign, NumberConst, Row, EmptyMatrix, reaching!, kind, sym, child, children, nkids, uses!, function_body, function_params
 using JSON3
 
 ast_dir, json_dir, lib_dir, out_dir = ARGS
@@ -70,6 +70,23 @@ function closure!(acc::Set{Symbol}, p::Program, todo::Vector{Symbol})
     return acc
 end
 
+# Names node in unit i depends on, following only the definitions that reach each use
+function reaching_closure(p::Program, i, node)
+    acc = Set{Symbol}()
+    seen = Set{Tuple{Int,Symbol}}()
+    todo = [(Int(i), v) for v in uses!(Symbol[], p.tree, node)]
+    while !isempty(todo)
+        j, v = pop!(todo)
+        (j, v) in seen && continue
+        push!(seen, (j, v))
+        push!(acc, v)
+        for d in reaching!(Int32[], p.units, j, v)
+            append!(todo, ((Int(d), w) for w in p.units[d].uses))
+        end
+    end
+    return acc
+end
+
 # Calls in the subtree of node: f(...) with f not a variable
 function each_call(f, p::Program, node)
     t = p.tree
@@ -94,7 +111,10 @@ is_table(p::Program, n) = kind(p.tree, n) == Identifier && any(p.units) do u
     kind(p.tree, u.node) == Assign && u.defs == [sym(p.tree, n)] && !u.partial && is_table(p.tree, child(p.tree, u.node, 2))
 end
 
-const INTERPOLATE = Set([:spline1, :spline, :interp1, :interp1q])
+# DEBtool_M functions whose optional third argument is the state at birth, e.g. get_tp(p, f, tel_b)
+const BIRTH_STATE_ARGUMENT = Set([:get_tp, :get_tpm, :get_tj, :get_tx, :get_ts, :get_lp, :get_lj, :get_tm_s])
+
+const INTERPOLATE =Set([:spline1, :spline, :interp1, :interp1q])
 const PERIODIC = Set([:sin, :cos])
 
 # Calls in the subtree of node, and whether they are inside the arguments of a tempcorr call
@@ -232,6 +252,7 @@ male(v::Symbol, pars) = (s = string(v);
 function components(s, t)
     out = Tuple{String,String}[]
     pars, datasets = entry_names(s)
+    males = Set(v for v in pars if male(v, pars))
     used = Set{Symbol}()
     locals = Set(sym(t, f) for f in t.functions)
     # The programs and arguments of the ODE solves of each local function
@@ -241,10 +262,22 @@ function components(s, t)
         for u in p.units
             union!(used, u.uses)
         end
+        # The parameters of each temperature correction, following the definitions that reach it,
+        # and the data set whose temperature it corrects to, temp.X
+        for (i, u) in enumerate(p.units)
+            each_call(p, u.node) do name, args
+                (name == :tempcorr && length(args) >= 3) || return
+                ps = join(sort!(collect(intersect(reaching_closure(p, i, args[3]), pars))), ",")
+                push!(out, ("tempcorr", ps))
+                a = args[1]
+                if kind(t, a) == Index && nkids(t, a) == 2 && kind(t, child(t, a, 1)) == Identifier &&
+                        sym(t, child(t, a, 1)) == :temp && kind(t, child(t, a, 2)) == Field
+                    push!(out, ("tempcorr data", "$(sym(t, child(t, a, 2))) $ps"))
+                end
+            end
+        end
         each_call(p, function_body(t, f)) do name, args
-            if name == :tempcorr && length(args) >= 3
-                ns = closure!(Set{Symbol}(), p, args[3])
-                push!(out, ("tempcorr", join(sort!(collect(intersect(ns, pars))), ",")))
+            if name == :tempcorr
                 # Corrections inside local functions may vary in time
                 f == first(t.functions) || push!(out, ("tempcorr in", string(sym(t, f))))
             elseif name in SOLVERS && !isempty(args)
@@ -257,6 +290,15 @@ function components(s, t)
             elseif name in LIBRARY && !(name in locals)
                 push!(out, ("library", string(name)))
                 length(args) >= 2 && is_table(p, args[2]) && push!(out, ("food series", string(name)))
+                # A call for males: its own birth, or the birth state given as third argument without male parameters
+                ns = Set{Symbol}()
+                foreach(a -> closure!(ns, p, a), args)
+                if !isempty(intersect(ns, males)) && name in BIRTH_STATE_ARGUMENT
+                    # [] is no birth state: the call computes birth
+                    shared = length(args) >= 3 && kind(t, args[3]) != EmptyMatrix &&
+                        isempty(intersect(closure!(Set{Symbol}(), p, args[3]), males))
+                    push!(out, ("male call", "$name birth " * (shared ? "shared" : "own")))
+                end
             end
         end
     end

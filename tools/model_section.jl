@@ -104,19 +104,31 @@ function model_life_cycle(model, comps)
     return out
 end
 
-# Temperature response from the parameters of the entry's temperature corrections.
-# The most complete set, as corrections in different places use subsets of it.
+# Temperature response from the parameters of the entry's temperature corrections, or none
+# when predict never corrects for temperature. Of several sets, the most complete one used
+# for the most data sets: smaller sets are usually the same response partly applied.
 function temperature_response(comps)
-    sets = [split(v, ',') for (k, v) in comps if k == "tempcorr" && !isempty(v)]
+    any(((k, _),) -> k == "tempcorr", comps) || return "none"
+    sets = unique([v for (k, v) in comps if k == "tempcorr" && !isempty(v)])
     isempty(sets) && return nothing
-    ps = sets[argmax(length.(sets))]
+    uses(set) = count(((k, v),) -> k == "tempcorr data" && last(split(v)) == set, comps)
+    best = sort(sets; by=set -> (length(split(set, ',')), uses(set)), rev=true)[1]
+    return response(split(best, ','))
+end
+
+# A response from its parameter names: T_AL and T_AH the Arrhenius temperatures below and above
+# the range, T_L* and T_H* its bounds, and one other T_A* the Arrhenius temperature
+function response(ps)
     p(x) = Section("parameter" => x)
-    out = Section("reference" => Section("value" => 293.15, "units" => "K"))
-    arr = filter(x -> occursin(r"^T_A\w*$", x) && !(x in ("T_AL", "T_AH")), ps)
-    length(arr) == 1 || return nothing
-    out["arrhenius"] = p(only(arr))
-    "T_L" in ps && "T_AL" in ps && (out["low"] = Section("temperature" => p("T_L"), "arrhenius" => p("T_AL")))
-    "T_H" in ps && "T_AH" in ps && (out["high"] = Section("temperature" => p("T_H"), "arrhenius" => p("T_AH")))
+    one(f) = (xs = filter(f, ps); length(xs) == 1 ? only(xs) : nothing)
+    arr = one(x -> startswith(x, "T_A") && !startswith(x, "T_AL") && !startswith(x, "T_AH"))
+    isnothing(arr) && return nothing
+    out = Section("reference" => Section("value" => 293.15, "units" => "K"), "arrhenius" => p(arr))
+    for (side, t, a) in (("low", "T_L", "T_AL"), ("high", "T_H", "T_AH"))
+        bound = one(x -> startswith(x, t))
+        arrb = one(x -> startswith(x, a))
+        !isnothing(bound) && !isnothing(arrb) && (out[side] = Section("temperature" => p(bound), "arrhenius" => p(arrb)))
+    end
     return out
 end
 
@@ -125,7 +137,12 @@ function sexes(comps)
     males = [v for (k, v) in comps if k == "male"]
     isempty(males) && return nothing
     female(v) = endswith(v, "_m") ? v[1:end-2] : v[1:end-1]
-    return Section("male" => Section("parameters" => Section(female(v) => v for v in sort(males))))
+    male = Section("parameters" => Section(female(v) => v for v in sort(males)))
+    # Where male calls get their birth state: their own birth, or the female's
+    births = Set(last(split(v)) for (k, v) in comps if k == "male call")
+    births == Set(["own"]) && (male["diverges at"] = "fertilization")
+    births == Set(["shared"]) && (male["diverges at"] = "birth")
+    return Section("male" => male)
 end
 
 function model_section(model, comps, delay)
