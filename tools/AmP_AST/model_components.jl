@@ -87,6 +87,40 @@ function reaching_closure(p::Program, i, node)
     return acc
 end
 
+"""
+    live_code(t)
+
+The code whose results reach a prediction: in predict, the units of the slices of the
+prdData outputs; in local functions, all units of those that live code calls or passes as a handle.
+A Dict of function => (program, live unit indices).
+"""
+function live_code(t)
+    main = first(t.functions)
+    p = Program(t, main)
+    units = sort!(unique!(reduce(vcat, (slice(p, x) for x in outputs(p)); init=Int[])))
+    live = Dict{Int32,Tuple{Program,Vector{Int}}}(main => (p, units))
+    byname = Dict(sym(t, f) => f for f in t.functions[2:end])
+    todo = [main]
+    while !isempty(todo)
+        q, us = live[pop!(todo)]
+        for i in us, v in q.units[i].uses
+            f = get(byname, v, nothing)
+            (isnothing(f) || haskey(live, f)) && continue
+            pf = Program(t, f)
+            live[f] = (pf, collect(eachindex(pf.units)))
+            push!(todo, f)
+        end
+    end
+    return live
+end
+
+# The calls in the subtree of node, as (name, arguments)
+function calls_in(p::Program, node)
+    out = Tuple{Symbol,Vector{Int32}}[]
+    each_call((name, args) -> push!(out, (name, collect(args))), p, node)
+    return out
+end
+
 # Calls in the subtree of node: f(...) with f not a variable
 function each_call(f, p::Program, node)
     t = p.tree
@@ -257,14 +291,18 @@ function components(s, t)
     locals = Set(sym(t, f) for f in t.functions)
     # The programs and arguments of the ODE solves of each local function
     solves = Dict{Symbol,Vector{Tuple{Program,Vector{Int32}}}}()
+    live = live_code(t)
     for f in t.functions
-        p = Program(t, f)
-        for u in p.units
-            union!(used, u.uses)
+        haskey(live, f) || continue
+        p, units = live[f]
+        for i in units
+            union!(used, p.units[i].uses)
+            fields!(used, t, p.units[i].node)
         end
         # The parameters of each temperature correction, following the definitions that reach it,
         # and the data set whose temperature it corrects to, temp.X
-        for (i, u) in enumerate(p.units)
+        for i in units
+            u = p.units[i]
             each_call(p, u.node) do name, args
                 (name == :tempcorr && length(args) >= 3) || return
                 ps = join(sort!(collect(intersect(reaching_closure(p, i, args[3]), pars))), ",")
@@ -276,7 +314,7 @@ function components(s, t)
                 end
             end
         end
-        each_call(p, function_body(t, f)) do name, args
+        for i in units, (name, args) in calls_in(p, p.units[i].node)
             if name == :tempcorr
                 # Corrections inside local functions may vary in time
                 f == first(t.functions) || push!(out, ("tempcorr in", string(sym(t, f))))
@@ -302,11 +340,8 @@ function components(s, t)
             end
         end
     end
-    # Fields read as parameters, e.g. par.T_A
-    for i in eachindex(t.kind)
-        kind(t, i) == Field && push!(used, sym(t, i))
-    end
     for f in t.functions[2:end]
+        haskey(live, f) || continue
         push!(out, ("local", string(sym(t, f))))
         append!(out, ode_components(t, f, get(solves, sym(t, f), Tuple{Program,Vector{Int32}}[]), datasets))
     end
