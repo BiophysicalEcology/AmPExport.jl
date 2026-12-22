@@ -4,9 +4,8 @@
 # Writes out_dir/recipes.tsv (species, data set, recipe, scale, temperatures, offset) and
 # out_dir/recipe_groups.tsv (recipe, data sets, species, example, its source lines).
 
-include(joinpath(@__DIR__, "AmP_AST.jl"))
-using .AmP_AST
-using .AmP_AST: NOSYM
+using AmPExport
+using AmPExport: NOSYM
 using JSON3
 
 ast_dir, json_dir, entries_dir, out_dir = ARGS

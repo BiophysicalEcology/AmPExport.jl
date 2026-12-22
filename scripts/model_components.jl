@@ -16,9 +16,8 @@
 #   forcing    an input of a local function interpolated from a table, or periodic
 #   branch     a definition in a local function under a condition on time or state
 
-include(joinpath(@__DIR__, "AmP_AST.jl"))
-using .AmP_AST
-using .AmP_AST: Identifier, Index, Paren, FcnHandle, Field, MatrixLit, Postfix, Assign, NumberConst, Row, EmptyMatrix, reaching!, kind, sym, child, children, nkids, uses!, function_body, function_params
+using AmPExport
+using AmPExport: Identifier, Index, Paren, FcnHandle, Field, MatrixLit, Postfix, Assign, NumberConst, Row, EmptyMatrix, reaching!, kind, sym, child, children, nkids, uses!, function_body, function_params
 using JSON3
 
 ast_dir, json_dir, lib_dir, out_dir = ARGS

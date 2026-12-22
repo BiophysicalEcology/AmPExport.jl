@@ -15,9 +15,8 @@
 # the names the prediction uses that predict does not define, the functions and the
 # local functions it calls
 
-include(joinpath(@__DIR__, "AmP_AST.jl"))
-using .AmP_AST
-using .AmP_AST: NOSYM, Identifier, NumberConst, Binary, Prefix, Postfix, Index, Paren, MatrixLit, Row,
+using AmPExport
+using AmPExport: NOSYM, Identifier, NumberConst, Binary, Prefix, Postfix, Index, Paren, MatrixLit, Row,
     MultiAssign, Assign, MagicColon, kind, sym, num, child, children, nkids, reaching!, target
 using JSON3
 
@@ -40,12 +39,16 @@ struct M
     flags::UInt8     # parameters: d_V or d_E (dry), w_E (mass of reserve), pi
     along::Bool      # varies along the independent variable
     name::Symbol     # a single parameter, or why a value is unknown
+    coef::Float64    # constant factor, e.g. 365 in 365 * reprod_rate, or the value of a number
+    time::Float64    # a fixed time a value is at, e.g. 200 in cum_reprod(200, ...), or NaN
 end
-M(q; scale=NOSYM, since=NOSYM, at=NOSYM, measure=NOSYM, male=false, flags=0x00, along=false, name=NOSYM) =
-    M(q, scale, since, at, measure, male, flags, along, name)
+M(q; scale=NOSYM, since=NOSYM, at=NOSYM, measure=NOSYM, male=false, flags=0x00, along=false, name=NOSYM, coef=1.0, time=NaN) =
+    M(q, scale, since, at, measure, male, flags, along, name, coef, time)
 unknown(why) = M(:unknown; name=Symbol(why))
-with(m::M; q=m.q, scale=m.scale, since=m.since, at=m.at, measure=m.measure, male=m.male, flags=m.flags, along=m.along, name=m.name) =
-    M(q, scale, since, at, measure, male, flags, along, name)
+with(m::M; q=m.q, scale=m.scale, since=m.since, at=m.at, measure=m.measure, male=m.male, flags=m.flags, along=m.along,
+    name=m.name, coef=m.coef, time=m.time) = M(q, scale, since, at, measure, male, flags, along, name, coef, time)
+number(x) = M(:param; coef=x)
+isnumber(m::M) = m.q == :param && m.flags & NAMED == 0
 # Parameter flags: d_V or d_E, w_E, pi, and any named parameter (not only numbers)
 const DRY, MASS, PI, NAMED = 0x01, 0x02, 0x04, 0x08
 isparam(m::M) = m.q == :param
@@ -134,6 +137,8 @@ function library_output(I::Interp, i, name::Symbol, args, pos)
         pos == 1 || return unknown("$name output $pos")
         T = value(I, i, args[1])
         T.q == :x && (I.x = M(:time; scale=:real, since=:birth); T = M(:time; scale=:real, since=:birth, along=true))
+        # Up to a fixed time since birth, e.g. cum_reprod_j(200, ...)
+        isnumber(T) && return M(:cumulative; since=:birth, time=T.coef)
         T.q == :time || return unknown("$name of $(T.q)")
         return M(:cumulative; since=:birth, at=T.at, along=T.along)
     end
@@ -182,8 +187,25 @@ end
 isdel(m::M) = isparam(m) && startswith(string(m.name), "del_")
 isfood(m::M) = isparam(m) && (m.name == :f || startswith(string(m.name), "f_"))
 
+# The constant factor of a op b: products and quotients multiply, sums of numbers add,
+# a sum with a parameter has none, and an observable plus a parameter keeps its own
+coef_of(op, a::M, b::M) = op == :* ? a.coef * b.coef : op == :/ ? a.coef / b.coef :
+    op == :^ ? (isnumber(b) ? a.coef^b.coef : 1.0) :
+    isnumber(a) && isnumber(b) ? (op == :+ ? a.coef + b.coef : op == MINUS ? a.coef - b.coef : 1.0) :
+    isparam(a) ? (isparam(b) ? 1.0 : b.coef) : a.coef
+const MINUS = Symbol("-")
+
+# Parameters, or the maximum length, which is a parameter in formulas of parameters
+paramlike(m::M) = isparam(m) || (m.q == :length && m.at == :maximum)
+
 function binop(I::Interp, op::Symbol, a::M, b::M)
     op = Symbol(replace(string(op), "." => ""))
+    r = _binop(I, op, a, b)
+    r.q == :unknown && return r
+    return with(r; coef=coef_of(op, a, b))
+end
+
+function _binop(I::Interp, op::Symbol, a::M, b::M)
     a.q == :unknown && return a
     b.q == :unknown && return b
     along = a.along || b.along
@@ -235,7 +257,7 @@ function binop(I::Interp, op::Symbol, a::M, b::M)
             isdel(b) && a.scale == :structural && return with(a; scale=:physical, measure=b.name, male)
             b.flags & PI != 0 && return a
             return with(a; male)
-        elseif op == :^
+        elseif op == :^ && isnumber(b) && b.coef == 3
             return with(a; q=:volume, male)
         elseif op in (:+, :-)
             return a
@@ -258,8 +280,9 @@ function binop(I::Interp, op::Symbol, a::M, b::M)
     if a.q in (:wet, :dry) && isparam(b)
         op == :/ && a.q == :dry && b.flags & DRY != 0 && return with(a; q=:wet, male)
         op == :* && a.q == :wet && b.flags & DRY != 0 && return with(a; q=:dry, male)
-        op == :^ && return M(:length; scale=:structural, at=a.at, along, male, measure=b.flags & PI != 0 ? :sphere : NOSYM)
-        op in (:*, :/) && return with(a; male)
+        # The cube root of a volume, e.g. an egg diameter (6 V/ pi)^(1/3) as a sphere
+        op == :^ && return M(:length; scale=:structural, at=a.at, along, male, measure=(a.flags | b.flags) & PI != 0 ? :sphere : NOSYM)
+        op in (:*, :/) && return with(a; male, flags=a.flags | (b.flags & PI))
     end
     # Reserve to weight: E_0 w_E/ mu_E is a dry weight
     if a.q == :energy && isparam(b)
@@ -268,6 +291,9 @@ function binop(I::Interp, op::Symbol, a::M, b::M)
     end
     a.q in (:rate, :cumulative) && isparam(b) && op in (:*, :/) && return with(a; male)
     isparam(a) && b.q in (:rate, :cumulative) && op == :* && return with(b; male)
+    # Ratios of like quantities, e.g. the acceleration s_M = l_j/ l_b, are numbers
+    op == :/ && a.q == b.q && a.q in (:length, :time, :wet, :dry) && return M(:param; male, flags=NAMED)
+    paramlike(a) && paramlike(b) && return combine_params(a, b)
     return unknown("$(a.q) $op $(b.q)")
 end
 
@@ -292,7 +318,7 @@ end
 function value(I::Interp, i, node)::M
     t = I.p.tree
     k = kind(t, node)
-    k == NumberConst && return M(:param)
+    k == NumberConst && return number(num(t, node))
     if k == Identifier
         v = sym(t, node)
         return variable(I, i, v)
@@ -388,7 +414,9 @@ end
 # Words for a meaning
 function describe(m::M)
     m.q == :unknown && return "unknown: $(m.name)"
-    m.q == :param && return m.name == NOSYM ? "parameters" * (m.male ? " male" : "") : "parameter $(m.name)"
+    # Constant factors that mean something: counts per year, accumulation times
+    factor = m.q in (:param, :rate, :cumulative) && m.coef != 1 ? " factor=$(round(m.coef; sigdigits=6))" : ""
+    m.q == :param && return (m.name == NOSYM ? "parameters" * (m.male ? " male" : "") : "parameter $(m.name)") * factor
     parts = String[]
     q = m.q == :wet ? "wet weight" : m.q == :dry ? "dry weight" : m.q == :rate ? "reproduction rate" :
         m.q == :cumulative ? "cumulative reproduction" : string(m.q)
@@ -401,6 +429,8 @@ function describe(m::M)
     m.since != NOSYM && push!(parts, "since=$(ev(m.since))")
     m.at != NOSYM && push!(parts, (m.q in (:time, :cumulative) ? "until=" : "at=") * ev(m.at))
     m.measure != NOSYM && push!(parts, "measure=$(m.measure)")
+    isnan(m.time) || push!(parts, "until_time=$(m.time)")
+    isempty(factor) || push!(parts, strip(factor))
     m.male && push!(parts, "male")
     m.along && push!(parts, "along")
     return join(parts, ' ')

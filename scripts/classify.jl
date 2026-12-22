@@ -8,22 +8,22 @@
 #
 # Usage: julia classify.jl json_dir data_meaning.tsv model_components.tsv out.tsv out_json_dir
 
+using AmPExport: model_section, read_components, write_json
 using JSON3, TOML, OrderedCollections
-include(joinpath(@__DIR__, "format_json.jl"))
-include(joinpath(@__DIR__, "model_section.jl"))
 
 json_dir, meaning_tsv, components_tsv, out, out_json_dir = ARGS
-const entries_dir = joinpath(dirname(json_dir), "entries")
 const COMPONENTS = read_components(components_tsv)
+# Corrections of AmP entries, in corrections/
+correction(f) = TOML.parsefile(joinpath(@__DIR__, "..", "corrections", f))
 # Data sets with errors in the AmP entry, as (species, data) => reason
-const EXCLUDED = Dict((s, k) => r for (s, ds) in TOML.parsefile(joinpath(@__DIR__, "exclude.toml")) for (k, r) in ds)
+const EXCLUDED = Dict((s, k) => r for (s, ds) in correction("exclude.toml") for (k, r) in ds)
 # Label typos per species, corrected before parsing
-const TYPOS = TOML.parsefile(joinpath(@__DIR__, "typos.toml"))
+const TYPOS = correction("typos.toml")
 fix_typos(s, label::AbstractString) = foldl((l, (t, c)) -> replace(l, Regex("\\b$t\\b", "i") => c), get(TYPOS, s, Dict()); init=String(label))
 fix_typos(s, labels) = map(l -> fix_typos(s, l), labels)
 
 # Unit typos per species and data set, corrected before parsing
-const UNIT_TYPOS = TOML.parsefile(joinpath(@__DIR__, "units.toml"))
+const UNIT_TYPOS = correction("units.toml")
 function fix_units(s, name, v)
     fixes = get(get(UNIT_TYPOS, s, Dict()), name, nothing)
     isnothing(fixes) && return v
@@ -40,7 +40,7 @@ function fix_parameter_units(s, name, p)
     return p
 end
 # Conditions that vary over time but are hard-coded in predict files, per species and data set
-const FORCING = TOML.parsefile(joinpath(@__DIR__, "forcing.toml"))
+const FORCING = correction("forcing.toml")
 forcing(s, name) = get(get(FORCING, s, Dict()), name, nothing)
 quantity_or_parameter(x::AbstractString, units) = Kind("parameter" => x)
 quantity_or_parameter(x, units) = Kind("value" => x, "units" => units)
@@ -55,23 +55,6 @@ function forcing_condition(f)
         "period" => quantity_or_parameter(get(s, "period", 365), "d"))))
 end
 forcing_parameters(f) = [v for v in values(get(f["temperature"], "seasonal", Dict())) if v isa AbstractString]
-# Some entries use old Mac line endings
-predict_source(s) = replace(read(joinpath(entries_dir, s, "predict_$s.m"), String), "\r\n" => "\n", "\r" => "\n")
-# The definition of the variable predicted for data set `name`
-function predicted_definition(s, name)
-    src = predict_source(s)
-    m = match(Regex("prdData\\.$name\\s*=\\s*([A-Za-z_]\\w*)"), src)
-    isnothing(m) && return nothing
-    d = match(Regex("^\\s*$(m[1])\\s*=([^\\n]*)", "m"), src)
-    return isnothing(d) ? nothing : d[1]
-end
-# GSI from the reproduction buffer accumulated over a year at ultimate size
-standard_gsi(s) = occursin(r"GSI *= *TC\w* *\* *365 *\* *k_M", predict_source(s))
-# The prediction is a yearly reproduction rate, e.g. EN = TC * 365 * reprod_rate_j(LN(:,1)*del_M, f, pars_R)
-function yearly_reproduction_rate(s, name)
-    d = predicted_definition(s, name)
-    return !isnothing(d) && occursin(r"365", d) && occursin(r"reprod_rate", d)
-end
 # The prediction is a fixed parameter, e.g. prdData.tR = t_R
 function echoes_fixed_parameter(st, j)
     m = match(r"^parameter (\w+)$", st.y)
@@ -203,7 +186,7 @@ function describe(name, v, s)
     measure = any(==("Length"), quantities) ? firstmatch(LENGTH_MEASURES, lowercase(label)) : nothing
     sexes = [isnothing(t) ? nothing : sexof(t) for t in treatments]
     sex = something(sexof(label), shape == "zero" ? name_sex(name) : nothing, Some(nothing))
-    return (; name, shape, quantities, event, sex, sexes, measure, label, point)
+    return (; name, shape, quantities, units, event, sex, sexes, measure, label, point)
 end
 
 # ---------------------------------------------------------------------------
@@ -220,7 +203,7 @@ end
 
 # A meaning, e.g. "time since=birth until=puberty male", as its quantity, events and flags
 function parse_meaning(s)
-    (isempty(s) || startswith(s, "unknown") || startswith(s, "param")) && return nothing
+    (isempty(s) || startswith(s, "unknown") || startswith(s, "parameter ")) && return nothing
     q = String[]
     out = Dict{String,String}()
     flags = Set{String}()
@@ -238,7 +221,9 @@ function parse_meaning(s)
     ev(k) = haskey(out, k) ? replace(out[k], '_' => ' ') : nothing
     return (; q=join(q, ' '), since=ev("since"), until=ev("until"),
         at=ev("at"), measure=get(out, "measure", nothing), male="male" in flags,
-        along="along" in flags, scaled="scaled" in flags)
+        along="along" in flags, scaled="scaled" in flags, structural="structural" in flags,
+        factor=haskey(out, "factor") ? parse(Float64, out["factor"]) : 1.0,
+        until_time=haskey(out, "until_time") ? parse(Float64, out["until_time"]) : nothing)
 end
 
 # t_0 has no fixed meaning: a development delay, or a time offset of data
@@ -345,18 +330,6 @@ function temperature_period(label, model)
     return variable("time"; since=start, until=stop)
 end
 
-# Egg diameter from egg volume, with a shape coefficient (del_Y) or as a sphere (pi in the
-# predicted variable's definition), but not both
-function egg_length(c, name)
-    def = predicted_definition(c.species, name)
-    sphere = !isnothing(def) && occursin(r"\bpi\b", def)
-    sphere && !isnothing(c.shape) && return Unsupported("next", "egg as a sphere with a shape coefficient")
-    sphere && return Kind("variables" => [variable("length"; at="fertilization")],
-        "conditions" => Kind("shape coefficient" => Kind("value" => cbrt(π / 6), "of" => "sphere")))
-    isnothing(c.shape) && return Unsupported("next", "egg diameter without shape")
-    return Kind("variables" => [variable("length"; at="fertilization")])
-end
-
 # Instar number in a label, e.g. "duration of instar 2" or "2nd larval instar"
 function instar_number(label)
     m = match(r"instar (\d+)|(\d+)(?:st|nd|rd|th) (?:larval )?instar", lowercase(label))
@@ -429,12 +402,27 @@ variables(vs...) = (u = findfirst(v -> v isa Unsupported, vs); isnothing(u) ? Ki
 # A variable from the meaning of code, with the length measure from the labels.
 # Scaled times and lengths and unknown events have no observable meaning.
 const MEANING_QUANTITIES = Set(["time", "length", "wet weight", "dry weight", "reproduction rate", "cumulative reproduction"])
+days(x) = Kind("value" => x, "units" => "d")
 function meaning_variable(m, d; since=m.since)
     (m.q in MEANING_QUANTITIES && !m.scaled) || return nothing
     any(==("unknown"), (since, m.until, m.at)) && return nothing
     m.q == "time" && isnothing(since) && return nothing
     measure = m.q == "length" && !(d.measure in (nothing, "length")) ? d.measure : nothing
-    return variable(m.q; since, until=m.until, at=m.at, measure)
+    # Cumulative reproduction up to a fixed time since birth
+    until = isnothing(m.until_time) ? m.until : valued(variable("time"; since="birth"), m.until_time, "d")
+    v = variable(m.q; since, until, at=m.at, measure)
+    # Offspring over a period, e.g. 365 * reprod_rate: a rate accumulated over 365 d
+    m.q in ("reproduction rate", "cumulative reproduction") && m.factor != 1 && (v["accumulated"] = days(m.factor))
+    return v
+end
+
+# The shape coefficient of a length the code predicts: none for structural length, the sphere for
+# the cube root of a volume with pi, otherwise the coefficient of the data set (conditions of kind)
+function shape_condition(m)
+    (isnothing(m) || m.q != "length") && return nothing
+    m.measure == "sphere" && return Kind("value" => cbrt(π / 6), "of" => "sphere")
+    m.structural && isnothing(m.measure) && return Kind("value" => 1.0)
+    return nothing
 end
 
 # The kind of a data set from what its prediction is: zero-variate data at or between events,
@@ -444,16 +432,24 @@ function meaning_kind(d, c)
     (isnothing(y) || !isnothing(d.point)) && return nothing
     if !y.along
         d.shape == "zero" || return nothing
+        # The gonado-somatic index: reproduction at ultimate size accumulated over a period, in %
+        # or as a fraction, and only parameters in code
+        if y.q == "parameters" && d.quantities == ["GonadoSomaticIndex"] && y.factor > 1
+            period = only(d.units) == "%" ? y.factor / 100 : y.factor
+            return Kind("variables" => [variable("gonado-somatic index"; at="ultimate", accumulated=days(period))])
+        end
         v = meaning_variable(y, d)
-        return isnothing(v) ? nothing : Kind("variables" => [v])
+        isnothing(v) && return nothing
+        k = Kind("variables" => [v])
+        sc = shape_condition(y)
+        isnothing(sc) || (k["conditions"] = Kind("shape coefficient" => sc))
+        return k
     end
     (d.shape == "uni" && !isnothing(c.x)) || return nothing
     vx = meaning_variable(c.x, d)
     # The start of the independent time, not of the dependent variable, except for cumulative reproduction
     vy = meaning_variable(y, d; since=y.q == "cumulative reproduction" ? y.since : nothing)
     (isnothing(vx) || isnothing(vy)) && return nothing
-    # Counts per year, e.g. 365 * reprod_rate
-    vy["quantity"] == "reproduction rate" && yearly_reproduction_rate(c.species, d.name) && (vy["per"] = "yr")
     return Kind("variables" => [vx, vy])
 end
 
@@ -472,11 +468,8 @@ function _kind(d, c, model)
         if q == "Respiration" && !isnothing(c.weight)
             return variables(variable("O2 consumption"; at=valued(variable("wet weight"), c.weight, "g")))
         end
-        if q == "GonadoSomaticIndex"
-            standard_gsi(c.species) || return Unsupported("last", "custom data (GonadoSomaticIndex)")
-            return variables(variable("gonado-somatic index"; at="ultimate", accumulated=Kind("value" => 365, "units" => "d")))
-        end
-        q == "CumulativeReproduction" && return cumulative_reproduction(c.species, d.name)
+        # These are only known from what the code predicts
+        q in ("GonadoSomaticIndex", "CumulativeReproduction") && return Unsupported("last", "custom data ($q)")
         q == "LifeSpan" && return variables(variable("time"; since="fertilization", until="death"))
         q == "GestationTime" && return variables(variable("time"; since="fertilization", until="birth"))
         q == "ReproductionRate" && return variables(variable("reproduction rate"; at="ultimate"))
@@ -486,8 +479,8 @@ function _kind(d, c, model)
         end
         isnothing(ev) && return Unsupported("next", "zero-variate $q without event")
         ev == "Fertilization" && q == "WetWeight" && return variables(variable("wet weight"; at="fertilization"))
-        # Egg diameter: the egg volume with an egg shape coefficient, or as a sphere
-        ev == "Fertilization" && q == "Length" && return egg_length(c, d.name)
+        # Egg diameters are only known from what the code predicts: a shape coefficient or a sphere
+        ev == "Fertilization" && q == "Length" && return Unsupported("next", "egg diameter")
         ev == "Instar" && return variables(instar_variable(q, d, c))
         ev in SUPPORTED_EVENTS || return Unsupported("next", "event $ev")
         e = eventname(ev)
@@ -524,9 +517,6 @@ function univariate(d, c, model)
         isnothing(i) && return Unsupported("next", "length after an unknown interval")
         return variables(vx, variable("length"; after=i, change=(occursin("change", lowercase(d.label)) ? true : nothing)))
     end
-    # Counts per year, predicted as yearly reproduction rate
-    x in ("Length", "WetWeight") && y == "CumulativeReproduction" && yearly_reproduction_rate(c.species, d.name) &&
-        return variables(vx, variable("reproduction rate"; per="yr"))
     if x == "Temperature" && y == "Duration" && c.instars && !isnothing(instar_number(d.label))
         return variables(vx, variable("time"; stage="instar $(instar_number(d.label))"))
     end
@@ -552,17 +542,6 @@ function multivariate(d, c, model)
         isnothing(s) || (v["sex"] = s)
     end
     return variables(vx, vys...)
-end
-
-# Lifetime reproduction cum_reprod(aT_m, ...) or reproduction up to a fixed age cum_reprod(600, ...)
-function cumulative_reproduction(s, name)
-    def = predicted_definition(s, name)
-    m = isnothing(def) ? nothing : match(r"cum_reprod\w*\(\s*([A-Za-z_0-9.]+)\s*,", def)
-    isnothing(m) && return Unsupported("last", "custom data (CumulativeReproduction)")
-    t = m[1]
-    occursin(r"^[0-9.]+$", t) && return variables(variable("cumulative reproduction"; since="birth", until=valued(variable("time"; since="birth"), parse(Float64, t), "d")))
-    occursin(r"_m$", t) && return variables(variable("cumulative reproduction"; since="birth", until="death"))
-    return Unsupported("last", "custom data (CumulativeReproduction)")
 end
 
 # ---------------------------------------------------------------------------

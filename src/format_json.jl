@@ -1,5 +1,4 @@
-# Rewrite JSON files indented, with arrays of scalars on one line.
-# Usage: julia format_json.jl file.json...
+# JSON files indented, with arrays of scalars on one line.
 using JSON3
 
 isscalar(x) = !(x isa AbstractDict || x isa AbstractVector)
@@ -30,9 +29,3 @@ end
 format(io, x, indent) = print(io, JSON3.write(x))
 
 write_json(f, x) = write(f, sprint(io -> format(io, x, 0)) * "\n")
-
-if abspath(PROGRAM_FILE) == @__FILE__
-    for f in ARGS
-        write_json(f, JSON3.read(read(f, String)))
-    end
-end

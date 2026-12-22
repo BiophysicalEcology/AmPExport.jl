@@ -1,4 +1,4 @@
-# Validate entry JSON files against amp/entry.schema.json and count the failures by where they are.
+# Validate entry JSON files against schema/entry.schema.json and count the failures by where they are.
 #
 # Usage: julia validate_entries.jl schema.json json_dir [out.tsv]
 # Writes out.tsv: species, path of the failing value, reason.
