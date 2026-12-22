@@ -196,7 +196,13 @@
     "lifeCycleTransition": {
       "type": "object",
       "required": ["transition"],
-      "properties": {"transition": {"$ref": "#/$defs/transition"}},
+      "properties": {
+        "transition": {"$ref": "#/$defs/transition"},
+        "threshold": {
+          "description": "Maturity at which the transition happens",
+          "$ref": "#/$defs/amount"
+        }
+      },
       "additionalProperties": false
     },
 

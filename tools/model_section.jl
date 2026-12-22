@@ -95,8 +95,14 @@ function model_life_cycle(model, comps)
     for k in moults
         lc = add_transition(lc, "moult $k")
     end
-    # Transitions and stages alternating, from fertilization to death
-    transition(t) = Section("transition" => t)
+    # Transitions and stages alternating, from fertilization to death, each transition with
+    # the maturity threshold predict uses for it
+    function transition(t)
+        tr = Section("transition" => t)
+        th = get(THRESHOLDS, t, nothing)
+        !isnothing(th) && th in used && (tr["threshold"] = Section("parameter" => th))
+        return tr
+    end
     out = Any[transition("fertilization")]
     for (s, t) in lc
         push!(out, s, transition(something(t, "death")))
