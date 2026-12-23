@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dump ASTs of AmP entries to /home/raf/dev/AmP_entries/ast/<Species>.json
+# Dump ASTs of AmP entries to /home/raf/dev/AmP_entries/octave_ast/<Species>.json
 #
 #   run_dump.sh                 all entries
 #   run_dump.sh Sp1 Sp2 ...     given species
@@ -7,8 +7,8 @@
 # Runs one octave process with libnofold.so preloaded (see nofold.cc).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-ENTRIES=/home/raf/dev/AmP_entries/entries
-OUT=/home/raf/dev/AmP_entries/ast
+ENTRIES=/home/raf/dev/AmP_entries/amp_entries
+OUT=/home/raf/dev/AmP_entries/octave_ast
 mkdir -p "$OUT"
 LIST="$OUT/.species_list.txt"
 if [ $# -gt 0 ]; then

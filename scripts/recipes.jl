@@ -21,7 +21,7 @@ end
 
 function main()
     trees = load_trees(ast_dir)
-    lib = JSON3.read(read(joinpath(dirname(normpath(ast_dir)), "ast_lib", "parscomp_st.json"), String))
+    lib = JSON3.read(read(joinpath(dirname(normpath(ast_dir)), "octave_ast_lib", "parscomp_st.json"), String))
     compound = compound_parameters(load_tree(lib))
     rows = Tuple{String,Symbol,UInt64,Float64,String,Symbol}[]
     groups = Dict{UInt64,Vector{Tuple{String,Symbol}}}()

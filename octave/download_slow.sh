@@ -1,8 +1,8 @@
 #!/bin/bash
 # Download remaining AmP entry zips one at a time, slowly; back off while the server is unreachable
 B=https://www.bio.vu.nl/thb/deb/deblab/add_my_pet/entries_zip
-cd /home/raf/dev/AmP_entries/zip
-for f in $(grep -v -x -F -f <(ls) ../zip_list.txt); do
+cd /home/raf/dev/AmP_entries/amp_zips
+for f in $(grep -v -x -F -f <(ls) ../amp_zips.txt); do
   until curl -s -f --max-time 120 -o "$f.part" "$B/$f"; do
     rc=$?
     rm -f "$f.part"

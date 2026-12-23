@@ -212,12 +212,12 @@ function_body(t::Tree, f) = child(t, f, 3)
 using Serialization
 
 """
-    load_trees(ast_dir, file=:predict; cache=joinpath(dirname(ast_dir), "ast_cache"))
+    load_trees(ast_dir, file=:predict; cache=joinpath(dirname(ast_dir), "octave_ast_cache"))
 
 Trees of `file` for every species in `ast_dir`, as a `Dict` of species to `Tree`
 (`nothing` for files that failed to parse). Cached in `cache`, rebuilt when missing.
 """
-function load_trees(ast_dir, file::Symbol=:predict; cache=joinpath(dirname(normpath(ast_dir)), "ast_cache"))
+function load_trees(ast_dir, file::Symbol=:predict; cache=joinpath(dirname(normpath(ast_dir)), "octave_ast_cache"))
     path = joinpath(cache, "$file.jls")
     isfile(path) && return deserialize(path)::Dict{Base.String,Union{Nothing,Tree}}
     trees = Dict{Base.String,Union{Nothing,Tree}}()

@@ -43,7 +43,7 @@ function fields!(acc, t, node)
     end
     return acc
 end
-const COMPOUND = compound_names(load_tree(JSON3.read(read(joinpath(dirname(normpath(ast_dir)), "ast_lib", "parscomp_st.json"), String))))
+const COMPOUND = compound_names(load_tree(JSON3.read(read(joinpath(dirname(normpath(ast_dir)), "octave_ast_lib", "parscomp_st.json"), String))))
 const SOLVERS = Set([:ode45, :ode23, :ode15s, :ode23s, :ode113])
 
 # Names of the parameters and of the data sets of an entry
